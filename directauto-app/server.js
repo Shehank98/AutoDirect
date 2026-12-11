@@ -28,6 +28,11 @@ app.use((_req, res, next) => {
 // The site and API share one origin, so CORS is off unless you explicitly allow an origin.
 if (process.env.CORS_ORIGIN) app.use(require('cors')({ origin: process.env.CORS_ORIGIN.split(',').map((s) => s.trim()) }));
 
+// Live auction proxy: before the body parsers because it reads its own raw bodies.
+const liveProxy = require('./src/liveproxy');
+app.use('/live-proxy', liveProxy);
+setTimeout(liveProxy.cleanup, 60 * 1000).unref();
+
 app.use(express.json({ limit: '100kb' }));
 app.use(attachUser); // populates req.user (Firebase Auth) when a valid token is sent
 

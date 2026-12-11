@@ -1,0 +1,253 @@
+// Live auction proxy.
+//
+// The Live auction page shows a third-party auction site inside a frame. Browsers stop that site from saving its
+// login cookie inside our page and block its "open in a new tab" links. This proxy fetches the site on the server
+// and serves it from /live-proxy/<token>/<host>/<path>, so:
+//   - links, forms and pop-ups are rewritten to stay inside the same frame,
+//   - the site's login cookies are kept on OUR server (one small jar per visitor, found by the random token in the
+//     URL), so the member stays logged in even though the browser would have blocked them.
+//
+// Safety:
+//   - Off unless the admin switches it on (setting liveProxy) or LIVE_PROXY=1 is set.
+//   - Only the auction site's own domain (taken from the Live auction link) and the hosts in LIVE_PROXY_HOSTS can be
+//     fetched. Hosts that resolve to private addresses are refused.
+//   - Every response carries a "Content-Security-Policy: sandbox" header, so the proxied page runs in an opaque origin:
+//     it cannot read this site's storage, cookies or sign-in. Our own cookies are never sent to the auction site.
+//   - Request bodies (including login forms) are passed straight through and never logged or stored.
+const dns = require('dns').promises;
+const net = require('net');
+const express = require('express');
+const db = require('../db/pool');
+const settings = require('./settings');
+
+const router = express.Router();
+const PREFIX = '/live-proxy/';
+const TOKEN_RE = /^[a-f0-9]{32,64}$/;
+const MAX_BODY = 30 * 1024 * 1024;
+const MAX_JAR = 120;
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+
+// ---------- which hosts may be fetched ----------
+let cfg = { at: 0, v: null };
+async function config() {
+  if (cfg.v && Date.now() - cfg.at < 30000) return cfg.v;
+  const o = await settings.overrides();
+  const link = o.liveAuctionUrl || process.env.LIVE_AUCTION_URL || 'https://jpcenter.ru/on?classic';
+  let base = '';
+  try { base = baseDomain(new URL(link).hostname); } catch (_e) { /* bad link, proxy refuses everything but explicit hosts */ }
+  const explicit = new Map();   // "host[:port]" -> "http" | "https"
+  for (const raw of String(process.env.LIVE_PROXY_HOSTS || '').split(',')) {
+    try { const u = new URL(raw.trim()); explicit.set(u.host.toLowerCase(), u.protocol.replace(':', '')); } catch (_e) { /* skip */ }
+  }
+  cfg = { at: Date.now(), v: { enabled: o.liveProxy === true || process.env.LIVE_PROXY === '1', base, explicit } };
+  return cfg.v;
+}
+function baseDomain(h) { const p = String(h).toLowerCase().split('.'); return p.length <= 2 ? p.join('.') : p.slice(-2).join('.'); }
+
+function allowed(c, host) {
+  host = String(host || '').toLowerCase();
+  if (c.explicit.has(host)) return { scheme: c.explicit.get(host), checkIp: false };
+  const name = host.split(':')[0];
+  if (c.base && host === name && (name === c.base || name.endsWith('.' + c.base)) && /^[a-z0-9.-]+$/.test(name)) return { scheme: 'https', checkIp: true };
+  return null;
+}
+
+function privateIp(ip) {
+  if (net.isIPv6(ip)) return ip === '::1' || /^f[cd]/i.test(ip) || /^fe80/i.test(ip) || /^::ffff:(10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\./i.test(ip);
+  const [a, b] = ip.split('.').map(Number);
+  return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+}
+async function publicHost(name) {
+  const rows = await dns.lookup(name, { all: true });
+  return rows.length > 0 && rows.every((r) => !privateIp(r.address));
+}
+
+// ---------- cookie jars (kept on the server, one per visitor token) ----------
+const jars = new Map();   // token -> { jar: {key: cookie}, dirty }
+async function loadJar(token) {
+  if (jars.has(token)) return jars.get(token);
+  let jar = {};
+  try { const r = await db.query('SELECT jar FROM live_jar WHERE token = $1', [token]); if (r.rows[0]) jar = r.rows[0].jar || {}; } catch (_e) { /* table missing: memory only */ }
+  const entry = { jar };
+  jars.set(token, entry);
+  if (jars.size > 2000) jars.delete(jars.keys().next().value);
+  return entry;
+}
+async function saveJar(token, entry) {
+  try {
+    await db.query(`INSERT INTO live_jar (token, jar) VALUES ($1, $2::jsonb)
+                    ON CONFLICT (token) DO UPDATE SET jar = EXCLUDED.jar, updated_at = now()`, [token, JSON.stringify(entry.jar)]);
+  } catch (_e) { /* memory only */ }
+}
+function storeCookies(entry, host, setCookies) {
+  let changed = false;
+  const hostname = host.split(':')[0];
+  for (const line of setCookies) {
+    const parts = line.split(';').map((s) => s.trim());
+    const eq = parts[0].indexOf('=');
+    if (eq < 1) continue;
+    const name = parts[0].slice(0, eq), value = parts[0].slice(eq + 1);
+    let domain = hostname, expires = 0, drop = false;
+    for (const a of parts.slice(1)) {
+      const i = a.indexOf('='), k = (i < 0 ? a : a.slice(0, i)).toLowerCase(), v = i < 0 ? '' : a.slice(i + 1);
+      if (k === 'domain' && v) domain = v.replace(/^\./, '').toLowerCase();
+      else if (k === 'max-age') { const n = parseInt(v, 10); if (isFinite(n)) { if (n <= 0) drop = true; else expires = Date.now() + n * 1000; } }
+      else if (k === 'expires' && !expires) { const t = Date.parse(v); if (isFinite(t)) { if (t <= Date.now()) drop = true; else expires = t; } }
+    }
+    if (domain !== hostname && !hostname.endsWith('.' + domain)) continue;   // a site can only set cookies for itself
+    const key = domain + '|' + name;
+    if (drop || !value) { if (entry.jar[key]) { delete entry.jar[key]; changed = true; } continue; }
+    if (Object.keys(entry.jar).length >= MAX_JAR && !entry.jar[key]) continue;
+    entry.jar[key] = { n: name, v: value.slice(0, 4000), d: domain, e: expires };
+    changed = true;
+  }
+  return changed;
+}
+function cookieHeader(entry, host) {
+  const hostname = host.split(':')[0], now = Date.now(), out = [];
+  for (const k of Object.keys(entry.jar)) {
+    const c = entry.jar[k];
+    if (c.e && c.e < now) { delete entry.jar[k]; continue; }
+    if (hostname === c.d || hostname.endsWith('.' + c.d)) out.push(c.n + '=' + c.v);
+  }
+  return out.join('; ');
+}
+
+// ---------- rewriting ----------
+function mapper(token, c, baseUrl) {
+  return function (u) {
+    if (!u) return u;
+    const s = String(u).trim();
+    if (!s || s[0] === '#' || /^(javascript|data|mailto|tel|blob|about):/i.test(s)) return u;
+    let abs;
+    try { abs = new URL(s, baseUrl); } catch (_e) { return u; }
+    if (abs.protocol !== 'http:' && abs.protocol !== 'https:') return u;
+    if (!allowed(c, abs.host)) return u;
+    return PREFIX + token + '/' + abs.host + abs.pathname + abs.search + abs.hash;
+  };
+}
+function rewriteCss(text, map) {
+  return text.replace(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/gi, (m, q, u) => 'url(' + q + map(u) + q + ')');
+}
+function shim(token, c, host) {
+  const cfgJson = JSON.stringify({ p: PREFIX + token + '/', h: host, b: c.base, x: [...c.explicit.keys()] }).replace(/</g, '\\u003c');
+  // Runs first in every proxied page. Keeps links, forms, pop-ups and script requests inside the proxy and stands in for
+  // storage the sandboxed page cannot use.
+  return '<script>(function(){var C=' + cfgJson + ';' +
+    'function ok(h){h=h.toLowerCase();return h===C.b||h.slice(-C.b.length-1)==="."+C.b||C.x.indexOf(h)>-1;}' +
+    'function map(u){try{if(u==null)return u;var s=String(u);if(!s||s.charAt(0)==="#"||/^(javascript|data|mailto|tel|blob|about):/i.test(s))return u;' +
+    'if(s.indexOf(C.p)===0)return u;' +
+    'if(s.charAt(0)==="/"&&s.charAt(1)!=="/")return C.p+C.h+s;' +
+    'var a=new URL(s,location.href);if(a.origin===location.origin){return a.pathname.indexOf(C.p)===0?u:C.p+C.h+a.pathname+a.search+a.hash;}' +
+    'if((a.protocol==="http:"||a.protocol==="https:")&&ok(a.host.split(":")[0])||ok(a.host))return C.p+a.host+a.pathname+a.search+a.hash;}catch(e){}return u;}' +
+    'try{var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string"||i instanceof URL)i=map(i);else if(i&&i.url)i=new Request(map(i.url),i);}catch(e){}return f.call(this,i,o);};}catch(e){}' +
+    'try{var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};}catch(e){}' +
+    'try{window.open=function(u){if(u)location.href=map(u);return null;};}catch(e){}' +
+    'try{var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){var l=String(n).toLowerCase();if(l==="href"||l==="src"||l==="action")v=map(v);if(l==="target"&&/^_(blank|new|top|parent)$/i.test(v))v="_self";return sa.call(this,n,v);};}catch(e){}' +
+    'document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a)return;var h=a.getAttribute("href");var m=map(h);if(m!==h)a.setAttribute("href",m);if(a.target&&a.target!=="_self")a.target="_self";},true);' +
+    'document.addEventListener("submit",function(e){var f=e.target;if(!f||!f.getAttribute)return;var ac=f.getAttribute("action");if(ac!=null){var m=map(ac);if(m!==ac)f.setAttribute("action",m);}f.target="_self";},true);' +
+    'function mem(){var d={};return{getItem:function(k){return k in d?d[k]:null;},setItem:function(k,v){d[k]=String(v);},removeItem:function(k){delete d[k];},clear:function(){d={};},key:function(i){return Object.keys(d)[i]||null;},get length(){return Object.keys(d).length;}};}' +
+    'try{window.localStorage;}catch(e){try{Object.defineProperty(window,"localStorage",{value:mem(),configurable:true});Object.defineProperty(window,"sessionStorage",{value:mem(),configurable:true});}catch(e2){}}' +
+    'try{document.cookie;}catch(e){try{var cj={};Object.defineProperty(document,"cookie",{get:function(){return Object.keys(cj).map(function(k){return k+"="+cj[k];}).join("; ");},set:function(s){var p=String(s).split(";")[0],i=p.indexOf("=");if(i>0)cj[p.slice(0,i).trim()]=p.slice(i+1);},configurable:true});}catch(e2){}}' +
+    '})();</script>';
+}
+function rewriteHtml(html, token, c, host, pageUrl) {
+  let base = pageUrl;
+  const bm = /<base\b[^>]*\bhref\s*=\s*(["'])(.*?)\1[^>]*>/i.exec(html);
+  if (bm) { try { base = new URL(bm[2], pageUrl).href; } catch (_e) { /* keep */ } html = html.replace(bm[0], ''); }
+  const map = mapper(token, c, base);
+  html = html.replace(/(\s(?:href|src|action|poster|data-src|data-href|data-url|formaction)\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi,
+    (m, pre, dq, sq) => pre + '"' + map(dq != null ? dq : sq).replace(/"/g, '&quot;') + '"');
+  html = html.replace(/(\ssrcset\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi, (m, pre, dq, sq) => {
+    const v = (dq != null ? dq : sq).split(',').map((part) => { const t = part.trim().split(/\s+/); t[0] = map(t[0]); return t.join(' '); }).join(', ');
+    return pre + '"' + v.replace(/"/g, '&quot;') + '"';
+  });
+  html = html.replace(/(<meta[^>]+http-equiv\s*=\s*["']?refresh["']?[^>]*content\s*=\s*["'][^"']*?url=)([^"';]+)/gi, (m, pre, u) => pre + map(u));
+  html = rewriteCss(html, map);
+  html = html.replace(/\starget\s*=\s*(["']?)_(blank|new|top|parent)\1/gi, ' target="_self"');   // nothing opens a new tab
+  html = html.replace(/\s(integrity|nonce)\s*=\s*(?:"[^"]*"|'[^']*')/gi, '');
+  const tag = shim(token, c, host);
+  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + tag) : tag + html;
+}
+
+// ---------- the route ----------
+router.use((req, res, next) => {
+  res.set({
+    'Content-Security-Policy': 'sandbox allow-scripts allow-forms allow-downloads',   // opaque origin: no access to this site's storage or sign-in
+    'Access-Control-Allow-Origin': '*',
+    'Referrer-Policy': 'no-referrer',
+    'X-Robots-Tag': 'noindex',
+  });
+  next();
+});
+router.use(express.raw({ type: () => true, limit: '5mb' }));
+
+router.all(/^\/([a-f0-9]{32,64})\/([^/]+)(\/.*)?$/, async (req, res) => {
+  const token = req.params[0], host = String(req.params[1]).toLowerCase(), rest = req.params[2] || '/';
+  try {
+    if (!TOKEN_RE.test(token)) return res.status(400).type('text').send('Bad request');
+    const c = await config();
+    if (!c.enabled) return res.status(404).type('text').send('Not found');
+    const ok = allowed(c, host);
+    if (!ok) return res.status(403).type('text').send('This address is not available here.');
+    if (!['GET', 'HEAD', 'POST'].includes(req.method)) return res.status(405).type('text').send('Method not allowed');
+    if (ok.checkIp && !(await publicHost(host))) return res.status(403).type('text').send('This address is not available here.');
+
+    const qIndex = req.originalUrl.indexOf('?');
+    const query = qIndex >= 0 ? req.originalUrl.slice(qIndex) : '';
+    const target = ok.scheme + '://' + host + rest + query;
+    const entry = await loadJar(token);
+    const headers = {
+      'user-agent': UA, 'accept': req.get('accept') || '*/*', 'accept-language': req.get('accept-language') || 'en',
+      'accept-encoding': 'identity', 'referer': ok.scheme + '://' + host + '/',
+    };
+    const ck = cookieHeader(entry, host); if (ck) headers.cookie = ck;
+    if (req.method === 'POST') {
+      headers.origin = ok.scheme + '://' + host;
+      if (req.get('content-type')) headers['content-type'] = req.get('content-type');
+    }
+    if (req.get('x-requested-with')) headers['x-requested-with'] = req.get('x-requested-with');
+    if (req.get('range')) headers.range = req.get('range');
+
+    const up = await fetch(target, {
+      method: req.method, headers, redirect: 'manual', signal: AbortSignal.timeout(25000),
+      body: req.method === 'POST' && Buffer.isBuffer(req.body) && req.body.length ? req.body : undefined,
+    });
+    if (storeCookies(entry, host, up.headers.getSetCookie ? up.headers.getSetCookie() : [])) await saveJar(token, entry);
+
+    const map = mapper(token, c, target);
+    res.status(up.status);
+    if (up.status >= 300 && up.status < 400 && up.headers.get('location')) {
+      res.set('Location', map(up.headers.get('location')));
+      return res.end();
+    }
+    const type = up.headers.get('content-type') || 'application/octet-stream';
+    for (const h of ['content-disposition', 'last-modified', 'content-range', 'accept-ranges']) if (up.headers.get(h)) res.set(h, up.headers.get(h));
+    res.set('Content-Type', type);
+    if (req.method === 'HEAD') return res.end();
+    const len = parseInt(up.headers.get('content-length') || '0', 10);
+    if (len > MAX_BODY) return res.status(502).type('text').send('Too large');
+    const buf = Buffer.from(await up.arrayBuffer());
+    if (buf.length > MAX_BODY) return res.status(502).type('text').send('Too large');
+    if (/text\/(html|css)/i.test(type)) {
+      const cs = (/charset\s*=\s*["']?([\w-]+)/i.exec(type) || [])[1] || (/<meta[^>]+charset\s*=\s*["']?([\w-]+)/i.exec(buf.slice(0, 2048).toString('latin1')) || [])[1] || 'utf-8';
+      let text;
+      try { text = new TextDecoder(cs).decode(buf); } catch (_e) { text = buf.toString('utf8'); }
+      res.set('Content-Type', type.split(';')[0] + '; charset=utf-8');
+      if (/html/i.test(type)) { res.set('Cache-Control', 'no-store'); return res.send(rewriteHtml(text.replace(/(<meta[^>]+charset\s*=\s*["']?)[\w-]+/i, '$1utf-8'), token, c, host, target)); }
+      res.set('Cache-Control', 'private, max-age=300');
+      return res.send(rewriteCss(text, map));
+    }
+    res.set('Cache-Control', up.headers.get('cache-control') && /no-store|private/i.test(up.headers.get('cache-control')) ? 'no-store' : 'private, max-age=300');
+    return res.send(buf);
+  } catch (e) {
+    return res.status(502).type('text').send('The auction site did not answer. Press Reload and try again.');
+  }
+});
+router.use((_req, res) => res.status(404).type('text').send('Not found'));
+
+// Forget logins that have not been used for 60 days.
+async function cleanup() { try { await db.query("DELETE FROM live_jar WHERE updated_at < now() - interval '60 days'"); } catch (_e) { /* ignore */ } }
+
+module.exports = router;
+module.exports.cleanup = cleanup;

@@ -180,6 +180,13 @@ CREATE TABLE IF NOT EXISTS testimonials (
 
 -- Site settings edited from Admin (contact details, colour theme, home page texts, section switches).
 -- A missing key means "use the default"; the server's environment variables still provide the defaults.
+-- Login cookies of the Live auction proxy, one small jar per visitor token (src/liveproxy.js).
+CREATE TABLE IF NOT EXISTS live_jar (
+    token       VARCHAR(64) PRIMARY KEY,
+    jar         JSONB NOT NULL DEFAULT '{}'::jsonb,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     key         VARCHAR(60) PRIMARY KEY,
     value       JSONB NOT NULL,

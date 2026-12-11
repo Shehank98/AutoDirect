@@ -581,7 +581,7 @@
   }
   function on(f, k) { return f[k] === "" || f[k] == null ? true : f[k] !== false; }
 
-  var SITE_KEYS = ["notifyCustomers", "seoTitle", "seoDescription", "phone", "email", "whatsapp", "address", "hours", "instagram", "whatsappMessage", "showWhatsapp", "liveAuctionUrl", "liveAuctionHint", "liveCropTop", "liveCropBottom", "liveCropLeft", "liveCropRight", "topbarText", "footerText"];
+  var SITE_KEYS = ["notifyCustomers", "seoTitle", "seoDescription", "phone", "email", "whatsapp", "address", "hours", "instagram", "whatsappMessage", "showWhatsapp", "liveAuctionUrl", "liveAuctionHint", "liveProxy", "liveCropTop", "liveCropBottom", "liveCropLeft", "liveCropRight", "topbarText", "footerText"];
   /* A picture of the live auction site with draggable edges: whatever is shaded is hidden from visitors. */
   function LiveCropEditor(p) {
     var f = p.f, url = f.liveAuctionUrl || A.site.liveAuctionUrl || "https://jpcenter.ru/on?classic";
@@ -648,6 +648,8 @@
           h(A.TextField, { label: "First message", value: f.whatsappMessage, onChange: set("whatsappMessage"), placeholder: "Hi Direct Auto, I have a question about importing a car.", hint: "What the chat starts with when a visitor taps the button. Leave empty for the standard message." })),
         h(Card, { title: "Live auction", text: "The Japan auction viewer shown on the Live auction page." },
           h(A.TextField, { label: "Auction viewer link", value: f.liveAuctionUrl, onChange: set("liveAuctionUrl"), placeholder: "https://jpcenter.ru/on?classic" }),
+          h(A.Switch, { label: "Keep the viewer's logins and links inside our page (proxy)", checked: f.liveProxy === true, onChange: tog("liveProxy") }),
+          h("p", { className: "ad-small ad-muted" }, "Switch on if members cannot sign in, or if links and pop-ups in the viewer do nothing. Logins then live on our server, so each visitor stays signed in. Switch off to go back to the plain viewer."),
           h(A.TextField, { label: "Notice above the viewer", optional: true, value: f.liveAuctionHint, onChange: set("liveAuctionHint"), hint: "A short message such as login details or opening times." }),
           h(LiveCropEditor, { f: f, set: set })),
         h(Card, { title: "Google and link previews", text: "How the home page appears in Google results and when the link is shared on WhatsApp or Facebook." },

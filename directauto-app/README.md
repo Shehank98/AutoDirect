@@ -106,3 +106,10 @@ Sign-up sends a verification email.
 - Not built: staff accounts with roles, customer records editable by staff, online payments.
 - `public/assets/` holds the previous theme's CSS/JS/fonts (unused) plus a few images older sample data and brand logos still
   reference. The unused CSS/JS/fonts can be deleted.
+
+## Live auction proxy
+
+Admin > Site details > Live auction > "Keep the viewer's logins and links inside our page (proxy)". When on, the auction site is
+fetched by our server (`src/liveproxy.js`) and shown from `/live-proxy/<token>/<host>/...`. Its login cookies are kept in the
+`live_jar` table (one jar per visitor token), and its links and pop-ups open in the same frame. Only the auction site's own domain
+(from the Live auction link) and the hosts in `LIVE_PROXY_HOSTS` can be fetched. It is off by default.
