@@ -844,8 +844,8 @@ a.ad-browse__tile:focus-visible { outline: 2px solid var(--focus); outline-offse
 .ad-note__btn { margin-left: auto; }
 
 /* Ex Stock: hide the third-party logo banner at the top of the embedded viewer by shifting it out of view. */
-.ad-live__frame { --live-crop: 72px; }
-.ad-live__frame iframe { top: calc(var(--live-crop) * -1); height: calc(100% + var(--live-crop)); }
+.ad-live__frame { --live-top: 150px; --live-bottom: 520px; }
+.ad-live__frame iframe { top: calc(var(--live-top) * -1); height: calc(100% + var(--live-top) + var(--live-bottom)); }
 
 /* Floating WhatsApp button, always visible. */
 .ad-wafab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 45; display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 18px 0 14px; border-radius: 99px; background: #25d366; color: #fff; font: 700 14px/1 var(--font-sans); text-decoration: none; box-shadow: 0 6px 18px rgba(0,0,0,.28); }

@@ -23,7 +23,7 @@ const HEX_RE = /^#[0-9a-f]{6}$/i;
 // type: s = text (max length), u = web link, p = phone digits, c = hex colour, t = theme id, b = on/off, e = one of a list, d = date
 const FIELDS = {
   phone: ['s', 40], email: ['s', 120], whatsapp: ['p', 20], address: ['s', 200], hours: ['s', 120],
-  instagram: ['u', 300], liveAuctionUrl: ['u', 500], liveAuctionHint: ['s', 300],
+  instagram: ['u', 300], liveAuctionUrl: ['u', 500], liveAuctionHint: ['s', 300], liveCropTop: ['n', 1200], liveCropBottom: ['n', 1200],
   whatsappMessage: ['s', 200], showWhatsapp: ['b'],
   theme: ['t'], brandColor: ['c'], accentColor: ['c'],
   topbarText: ['s', 120], footerText: ['s', 300],
@@ -58,6 +58,7 @@ function clean(key, v) {
   if (type === 'b') return v === true || v === 'true' || v === 1;
   const s = String(v).trim();
   if (!s) return null;
+  if (type === 'n') { const n = Number(s); return /^\d{1,4}$/.test(s) && n <= max ? String(n) : undefined; }   // whole number of pixels, 0 up to max
   if (type === 'p') { const d = s.replace(/[^0-9]/g, ''); return d.length >= 7 && d.length <= max ? d : undefined; }
   if (type === 'u') return URL_RE.test(s) && s.length <= max ? s : undefined;
   if (type === 'e') return max.includes(s) ? s : undefined;

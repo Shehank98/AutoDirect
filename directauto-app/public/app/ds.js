@@ -1095,6 +1095,8 @@
     var s = useState(true), loading = s[0], setLoading = s[1];
     var k = useState(0), tick = k[0], setTick = k[1];
     var url = p.url;
+    // How much of the other site's top (menu, contact bar, red notice) and bottom (footer) to keep out of sight. Editable in Admin > Site details.
+    function crop(key, dflt) { var n = parseInt(SITE[key], 10); return isFinite(n) && n >= 0 && n <= 1200 ? n : dflt; }
     // Never leave the spinner up if the third-party page is slow to report that it finished loading.
     useEffect(function () { setLoading(true); var t = setTimeout(function () { setLoading(false); }, 8000); return function () { clearTimeout(t); }; }, [tick]);
     // Visitors stay on our site: no "open in a new tab" link, and the embedded page may not open pop-ups or new tabs.
@@ -1103,7 +1105,7 @@
         h("span", { className: "ad-live__src" }, h("span", { className: "ad-pulse", "aria-hidden": true }), "Live Japan auctions"),
         h("button", { type: "button", className: "ad-link ad-small", onClick: function () { setTick(tick + 1); } }, "Reload")),
       p.hint ? h("p", { className: "ad-live__hint" }, h(Icon, { name: "info", size: 16 }), p.hint) : null,
-      h("div", { className: "ad-live__frame" },
+      h("div", { className: "ad-live__frame", style: { "--live-top": crop("liveCropTop", 150) + "px", "--live-bottom": crop("liveCropBottom", 520) + "px" } },
         loading ? h("div", { className: "ad-live__loading", role: "status" }, h("span", { className: "ad-spinner", "aria-hidden": true }), "Loading the auction viewer…") : null,
         h("iframe", { key: tick, src: url, title: "Live Japan car auctions", loading: "eager", onLoad: function () { setLoading(false); }, referrerPolicy: "no-referrer-when-downgrade",
           sandbox: "allow-scripts allow-forms allow-same-origin allow-downloads", allow: "fullscreen" })),

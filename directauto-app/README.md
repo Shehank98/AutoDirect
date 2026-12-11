@@ -29,7 +29,7 @@ Compare, **Live auction** (JPCenter viewer embedded), Request a bid, How to buy,
 When Firebase is on: Sign in / Register / My account (order tracker). URLs are real paths (`/our-stock/<seo-url>`, `/compare` ...).
 
 ### Live auction page
-`/live-auction` shows `LIVE_AUCTION_URL` (default `https://jpcenter.ru/on?classic`) in a full-width iframe, with an
+`/live-auction` shows `LIVE_AUCTION_URL` (default `https://jpcenter.ru/on?classic`) in a full-width iframe, with an The other site's top menu, contact bar and footer are kept out of sight; how much is hidden is set under Admin > Site details > Live auction (hide from top / bottom, in pixels).
 "Open in a new tab" fallback. Whether it displays depends on JPCenter allowing itself to be framed, and some browsers
 block third-party sign-in cookies inside iframes. If visitors see a blank frame, the new-tab link is the fallback.
 `LIVE_AUCTION_HINT` can show a line of text above the frame (for example a guest login).

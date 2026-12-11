@@ -581,7 +581,7 @@
   }
   function on(f, k) { return f[k] === "" || f[k] == null ? true : f[k] !== false; }
 
-  var SITE_KEYS = ["notifyCustomers", "seoTitle", "seoDescription", "phone", "email", "whatsapp", "address", "hours", "instagram", "whatsappMessage", "showWhatsapp", "liveAuctionUrl", "liveAuctionHint", "topbarText", "footerText"];
+  var SITE_KEYS = ["notifyCustomers", "seoTitle", "seoDescription", "phone", "email", "whatsapp", "address", "hours", "instagram", "whatsappMessage", "showWhatsapp", "liveAuctionUrl", "liveAuctionHint", "liveCropTop", "liveCropBottom", "topbarText", "footerText"];
   function SiteDetails(p) {
     return h(SettingsForm, Object.assign({ keys: SITE_KEYS, render: function (f, set, tog) {
       return h(Frag, null,
@@ -598,7 +598,10 @@
           h(A.TextField, { label: "First message", value: f.whatsappMessage, onChange: set("whatsappMessage"), placeholder: "Hi Direct Auto, I have a question about importing a car.", hint: "What the chat starts with when a visitor taps the button. Leave empty for the standard message." })),
         h(Card, { title: "Live auction", text: "The Japan auction viewer shown on the Live auction page." },
           h(A.TextField, { label: "Auction viewer link", value: f.liveAuctionUrl, onChange: set("liveAuctionUrl"), placeholder: "https://jpcenter.ru/on?classic" }),
-          h(A.TextField, { label: "Notice above the viewer", optional: true, value: f.liveAuctionHint, onChange: set("liveAuctionHint"), hint: "A short message such as login details or opening times." })),
+          h(A.TextField, { label: "Notice above the viewer", optional: true, value: f.liveAuctionHint, onChange: set("liveAuctionHint"), hint: "A short message such as login details or opening times." }),
+          h("div", { className: "ad-fgrid" },
+            h(A.TextField, { label: "Hide from the top (px)", type: "number", min: 0, max: 1200, value: f.liveCropTop, onChange: set("liveCropTop"), placeholder: "150", hint: "Hides the other site's menu, contact bar and red notice. Higher hides more." }),
+            h(A.TextField, { label: "Hide from the bottom (px)", type: "number", min: 0, max: 1200, value: f.liveCropBottom, onChange: set("liveCropBottom"), placeholder: "520", hint: "Hides the other site's footer. Higher hides more." }))),
         h(Card, { title: "Google and link previews", text: "How the home page appears in Google results and when the link is shared on WhatsApp or Facebook." },
           h(A.TextField, { label: "Home page title", value: f.seoTitle, onChange: set("seoTitle"), placeholder: "Japanese auction car imports for Sri Lanka" }),
           h(A.TextField, { label: "Description", multiline: true, rows: 3, value: f.seoDescription, onChange: set("seoDescription"), placeholder: "Browse imported cars in stock or let Direct Auto bid for your exact car at Japanese auctions…", hint: "One or two sentences. Search engines may take a few days to show a change." })),
@@ -1019,7 +1022,7 @@
     ["phone", "Phone", "site", "Contact details"], ["email", "Email", "site", "Contact details"], ["whatsapp", "WhatsApp number", "site", "Contact details"],
     ["hours", "Opening hours", "site", "Contact details"], ["address", "Address / locations (top bar)", "site", "Contact details"], ["instagram", "Instagram link", "site", "Contact details"],
     ["whatsappMessage", "WhatsApp first message", "site", "WhatsApp button", "Hi Direct Auto, I have a question about importing a car."],
-    ["liveAuctionUrl", "Auction viewer link", "site", "Live auction", "https://jpcenter.ru/on?classic"], ["liveAuctionHint", "Notice above the auction viewer", "site", "Live auction"],
+    ["liveAuctionUrl", "Auction viewer link", "site", "Live auction", "https://jpcenter.ru/on?classic"], ["liveAuctionHint", "Notice above the auction viewer", "site", "Live auction"], ["liveCropTop", "Auction viewer: hide from top", "site", "Live auction"], ["liveCropBottom", "Auction viewer: hide from bottom", "site", "Live auction"],
     ["seoTitle", "Google title", "site", "Google and link previews", "Japanese auction car imports for Sri Lanka"], ["seoDescription", "Google description", "site", "Google and link previews", "Browse imported cars in stock or let Direct Auto bid for your exact car at Japanese auctions"],
     ["topbarText", "Top bar message", "site", "Header and footer text", "Japan auction imports for Sri Lanka"], ["footerText", "Footer description", "site", "Header and footer text", "Japanese auction imports for Sri Lanka"],
     ["auctionTitle", "Live auction heading", "home", "Live auction section", "Watch Japan auctions live"], ["auctionLead", "Live auction sub-heading", "home", "Live auction section", "Browse live lots from Japanese auction houses without leaving Direct Auto."],
