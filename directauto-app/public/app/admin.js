@@ -587,7 +587,7 @@
     var f = p.f, url = f.liveAuctionUrl || A.site.liveAuctionUrl || "https://jpcenter.ru/on?classic";
     var W = 1200, H = 720;                                          // the preview is drawn at this size, then scaled to fit
     function val(k, d) { var n = parseInt(f[k], 10); return isFinite(n) && n >= 0 ? n : d; }
-    var top = val("liveCropTop", 150), bottom = val("liveCropBottom", 520), left = val("liveCropLeft", 0), right = val("liveCropRight", 0);
+    var top = val("liveCropTop", 150), bottom = val("liveCropBottom", 700), left = val("liveCropLeft", 0), right = val("liveCropRight", 0);
     var box = useRef(null), sc = useState(0.7), scale = sc[0], setScale = sc[1];
     useEffect(function () {
       function fit() { if (box.current) setScale(Math.max(0.3, Math.min(1, box.current.clientWidth / W))); }
@@ -629,7 +629,7 @@
           h("div", { style: { position: "absolute", left: 0, right: 0, bottom: bottom + "px", height: 0 } }, handle("liveCropBottom", "Hide from bottom", "is-h", "y", -1, 1200)),
           h("div", { style: { position: "absolute", top: 0, bottom: 0, left: left + "px", width: 0 } }, handle("liveCropLeft", "Hide from left", "is-v", "x", 1, 1200)),
           h("div", { style: { position: "absolute", top: 0, bottom: 0, right: right + "px", width: 0 } }, handle("liveCropRight", "Hide from right", "is-v", "x", -1, 1200)))),
-      h("div", { className: "ad-fgrid ad-fgrid--4" }, num("liveCropTop", "Top (px)", 150), num("liveCropBottom", "Bottom (px)", 520), num("liveCropLeft", "Left (px)", 0), num("liveCropRight", "Right (px)", 0)),
+      h("div", { className: "ad-fgrid ad-fgrid--4" }, num("liveCropTop", "Top (px)", 150), num("liveCropBottom", "Bottom (px)", 700), num("liveCropLeft", "Left (px)", 0), num("liveCropRight", "Right (px)", 0)),
       h("div", { className: "ad-row" }, h(A.Button, { type: "button", variant: "ghost", size: "s", onClick: function () { ["liveCropTop", "liveCropBottom", "liveCropLeft", "liveCropRight"].forEach(function (k) { p.set(k)(""); }); } }, "Reset to standard")));
   }
   function SiteDetails(p) {
