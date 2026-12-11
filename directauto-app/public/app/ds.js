@@ -1105,7 +1105,7 @@
         h("span", { className: "ad-live__src" }, h("span", { className: "ad-pulse", "aria-hidden": true }), "Live Japan auctions"),
         h("button", { type: "button", className: "ad-link ad-small", onClick: function () { setTick(tick + 1); } }, "Reload")),
       p.hint ? h("p", { className: "ad-live__hint" }, h(Icon, { name: "info", size: 16 }), p.hint) : null,
-      h("div", { className: "ad-live__frame", style: { "--live-top": crop("liveCropTop", 150) + "px", "--live-bottom": crop("liveCropBottom", 520) + "px" } },
+      h("div", { className: "ad-live__frame", style: { "--live-top": crop("liveCropTop", 150) + "px", "--live-bottom": crop("liveCropBottom", 520) + "px", "--live-left": crop("liveCropLeft", 0) + "px", "--live-right": crop("liveCropRight", 0) + "px" } },
         loading ? h("div", { className: "ad-live__loading", role: "status" }, h("span", { className: "ad-spinner", "aria-hidden": true }), "Loading the auction viewer…") : null,
         h("iframe", { key: tick, src: url, title: "Live Japan car auctions", loading: "eager", onLoad: function () { setLoading(false); }, referrerPolicy: "no-referrer-when-downgrade",
           sandbox: "allow-scripts allow-forms allow-same-origin allow-downloads", allow: "fullscreen" })),

@@ -581,7 +581,57 @@
   }
   function on(f, k) { return f[k] === "" || f[k] == null ? true : f[k] !== false; }
 
-  var SITE_KEYS = ["notifyCustomers", "seoTitle", "seoDescription", "phone", "email", "whatsapp", "address", "hours", "instagram", "whatsappMessage", "showWhatsapp", "liveAuctionUrl", "liveAuctionHint", "liveCropTop", "liveCropBottom", "topbarText", "footerText"];
+  var SITE_KEYS = ["notifyCustomers", "seoTitle", "seoDescription", "phone", "email", "whatsapp", "address", "hours", "instagram", "whatsappMessage", "showWhatsapp", "liveAuctionUrl", "liveAuctionHint", "liveCropTop", "liveCropBottom", "liveCropLeft", "liveCropRight", "topbarText", "footerText"];
+  /* A picture of the live auction site with draggable edges: whatever is shaded is hidden from visitors. */
+  function LiveCropEditor(p) {
+    var f = p.f, url = f.liveAuctionUrl || A.site.liveAuctionUrl || "https://jpcenter.ru/on?classic";
+    var W = 1200, H = 720;                                          // the preview is drawn at this size, then scaled to fit
+    function val(k, d) { var n = parseInt(f[k], 10); return isFinite(n) && n >= 0 ? n : d; }
+    var top = val("liveCropTop", 150), bottom = val("liveCropBottom", 520), left = val("liveCropLeft", 0), right = val("liveCropRight", 0);
+    var box = useRef(null), sc = useState(0.7), scale = sc[0], setScale = sc[1];
+    useEffect(function () {
+      function fit() { if (box.current) setScale(Math.max(0.3, Math.min(1, box.current.clientWidth / W))); }
+      fit(); window.addEventListener("resize", fit); return function () { window.removeEventListener("resize", fit); };
+    }, []);
+    function put(k, n, max) { p.set(k)(String(Math.max(0, Math.min(max, Math.round(n))))); }
+    // Drag one edge. Positive delta moves the edge in the direction that hides more.
+    // The picture is another website in a frame, which swallows mouse movement; capturing the pointer on the handle keeps the drag working.
+    function drag(k, axis, sign, max) {
+      return function (e) {
+        e.preventDefault(); var el = e.currentTarget, id = e.pointerId, start = axis === "y" ? e.clientY : e.clientX, from = val(k, 0);
+        try { el.setPointerCapture(id); } catch (_e) { /* older browsers */ }
+        function move(ev) { put(k, from + sign * ((axis === "y" ? ev.clientY : ev.clientX) - start) / scale, max); }
+        function up() { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); }
+        el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+      };
+    }
+    function key(k, sign, max) {
+      return function (e) {
+        var step = e.shiftKey ? 50 : 10, d = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+        if (d) { e.preventDefault(); put(k, val(k, 0) + sign * d * step, max); }
+      };
+    }
+    function handle(k, label, cls, axis, sign, max) {
+      return h("div", { className: "ad-crop__h " + cls, role: "slider", tabIndex: 0, "aria-label": label, "aria-valuemin": 0, "aria-valuemax": max, "aria-valuenow": val(k, 0), onPointerDown: drag(k, axis, sign, max), onKeyDown: key(k, sign, max) },
+        h("span", null, label + ": " + val(k, 0) + " px"));
+    }
+    var num = function (k, label, d) { return h(A.TextField, { label: label, type: "number", min: 0, max: 1200, value: f[k], onChange: p.set(k), placeholder: String(d) }); };
+    return h("div", { className: "ad-crop" },
+      h("p", { className: "ad-small ad-muted" }, "Choose what visitors see. Drag the dashed edges (or use the arrow keys, Shift for bigger steps). Shaded parts are hidden. Scroll inside the picture to the very end and drag the bottom edge up over the other site's footer."),
+      h("div", { className: "ad-crop__box", ref: box, style: { height: Math.round(H * scale) + "px" } },
+        h("div", { className: "ad-crop__stage", style: { width: W + "px", height: H + "px", transform: "scale(" + scale + ")" } },
+          h("iframe", { src: url, title: "Preview of the live auction site", sandbox: "allow-scripts allow-forms allow-same-origin", referrerPolicy: "no-referrer-when-downgrade" }),
+          h("div", { className: "ad-crop__band", style: { left: 0, right: 0, top: 0, height: top + "px" } }),
+          h("div", { className: "ad-crop__band", style: { left: 0, right: 0, bottom: 0, height: bottom + "px" } }),
+          h("div", { className: "ad-crop__band", style: { left: 0, top: 0, bottom: 0, width: left + "px" } }),
+          h("div", { className: "ad-crop__band", style: { right: 0, top: 0, bottom: 0, width: right + "px" } }),
+          h("div", { style: { position: "absolute", left: 0, right: 0, top: top + "px", height: 0 } }, handle("liveCropTop", "Hide from top", "is-h", "y", 1, 1200)),
+          h("div", { style: { position: "absolute", left: 0, right: 0, bottom: bottom + "px", height: 0 } }, handle("liveCropBottom", "Hide from bottom", "is-h", "y", -1, 1200)),
+          h("div", { style: { position: "absolute", top: 0, bottom: 0, left: left + "px", width: 0 } }, handle("liveCropLeft", "Hide from left", "is-v", "x", 1, 1200)),
+          h("div", { style: { position: "absolute", top: 0, bottom: 0, right: right + "px", width: 0 } }, handle("liveCropRight", "Hide from right", "is-v", "x", -1, 1200)))),
+      h("div", { className: "ad-fgrid ad-fgrid--4" }, num("liveCropTop", "Top (px)", 150), num("liveCropBottom", "Bottom (px)", 520), num("liveCropLeft", "Left (px)", 0), num("liveCropRight", "Right (px)", 0)),
+      h("div", { className: "ad-row" }, h(A.Button, { type: "button", variant: "ghost", size: "s", onClick: function () { ["liveCropTop", "liveCropBottom", "liveCropLeft", "liveCropRight"].forEach(function (k) { p.set(k)(""); }); } }, "Reset to standard")));
+  }
   function SiteDetails(p) {
     return h(SettingsForm, Object.assign({ keys: SITE_KEYS, render: function (f, set, tog) {
       return h(Frag, null,
@@ -599,9 +649,7 @@
         h(Card, { title: "Live auction", text: "The Japan auction viewer shown on the Live auction page." },
           h(A.TextField, { label: "Auction viewer link", value: f.liveAuctionUrl, onChange: set("liveAuctionUrl"), placeholder: "https://jpcenter.ru/on?classic" }),
           h(A.TextField, { label: "Notice above the viewer", optional: true, value: f.liveAuctionHint, onChange: set("liveAuctionHint"), hint: "A short message such as login details or opening times." }),
-          h("div", { className: "ad-fgrid" },
-            h(A.TextField, { label: "Hide from the top (px)", type: "number", min: 0, max: 1200, value: f.liveCropTop, onChange: set("liveCropTop"), placeholder: "150", hint: "Hides the other site's menu, contact bar and red notice. Higher hides more." }),
-            h(A.TextField, { label: "Hide from the bottom (px)", type: "number", min: 0, max: 1200, value: f.liveCropBottom, onChange: set("liveCropBottom"), placeholder: "520", hint: "Hides the other site's footer. Higher hides more." }))),
+          h(LiveCropEditor, { f: f, set: set })),
         h(Card, { title: "Google and link previews", text: "How the home page appears in Google results and when the link is shared on WhatsApp or Facebook." },
           h(A.TextField, { label: "Home page title", value: f.seoTitle, onChange: set("seoTitle"), placeholder: "Japanese auction car imports for Sri Lanka" }),
           h(A.TextField, { label: "Description", multiline: true, rows: 3, value: f.seoDescription, onChange: set("seoDescription"), placeholder: "Browse imported cars in stock or let Direct Auto bid for your exact car at Japanese auctions…", hint: "One or two sentences. Search engines may take a few days to show a change." })),

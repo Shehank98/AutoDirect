@@ -844,8 +844,8 @@ a.ad-browse__tile:focus-visible { outline: 2px solid var(--focus); outline-offse
 .ad-note__btn { margin-left: auto; }
 
 /* Ex Stock: hide the third-party logo banner at the top of the embedded viewer by shifting it out of view. */
-.ad-live__frame { --live-top: 150px; --live-bottom: 520px; }
-.ad-live__frame iframe { top: calc(var(--live-top) * -1); height: calc(100% + var(--live-top) + var(--live-bottom)); }
+.ad-live__frame { --live-top: 150px; --live-bottom: 520px; --live-left: 0px; --live-right: 0px; }
+.ad-live__frame iframe { top: calc(var(--live-top) * -1); height: calc(100% + var(--live-top) + var(--live-bottom)); left: calc(var(--live-left) * -1); width: calc(100% + var(--live-left) + var(--live-right)); }
 
 /* Floating WhatsApp button, always visible. */
 .ad-wafab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 45; display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 18px 0 14px; border-radius: 99px; background: #25d366; color: #fff; font: 700 14px/1 var(--font-sans); text-decoration: none; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
@@ -1454,3 +1454,19 @@ button.ad-bside__it:focus-visible { outline: 2px solid var(--focus); outline-off
 /* Underlined tabs: the line is drawn by the strip itself, so the tabs no longer poke 1px out of it. */
 .ad-tabs--line { border-bottom: 0; box-shadow: inset 0 -1px 0 var(--line); }
 .ad-tabs--line .ad-tab { margin-bottom: 0; }
+
+/* Live auction crop editor (admin) */
+.ad-crop { display: grid; gap: 12px; }
+.ad-crop__box { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-m); background: #fff; }
+.ad-crop__stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.ad-crop__stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+.ad-crop__band { position: absolute; background: rgba(20, 23, 26, .62); pointer-events: none; }
+.ad-crop__h { position: absolute; z-index: 3; background: transparent; }
+.ad-crop__h.is-h { left: 0; right: 0; top: 0; height: 18px; cursor: ns-resize; border-top: 3px dashed var(--accent); }
+.ad-crop__h.is-v { top: 0; bottom: 0; left: 0; width: 18px; cursor: ew-resize; border-left: 3px dashed var(--accent); }
+.ad-crop__h:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.ad-crop__h span { position: absolute; left: 12px; top: 6px; padding: 2px 8px; border-radius: 6px; background: var(--accent); color: var(--on-accent); font: 650 12px/1.4 var(--font-sans); white-space: nowrap; pointer-events: none; }
+.ad-crop__h.is-h span { transform: scale(1.4); transform-origin: 0 0; }
+.ad-crop__h.is-v span { top: 45%; left: 8px; transform: scale(1.4); transform-origin: 0 0; }
+.ad-fgrid--4 { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 640px) { .ad-fgrid--4 { grid-template-columns: 1fr 1fr; } }
