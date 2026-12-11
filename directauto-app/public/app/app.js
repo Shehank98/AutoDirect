@@ -38,11 +38,11 @@
   A.api = api;
 
   /* ------------------------------------------------------------------ routes */
-  var PATHS = { home: "/", stock: "/our-stock", compare: "/compare", auction: "/live-auction", request: "/request-a-bid", buy: "/how-to-buy",
+  var PATHS = { home: "/", stock: "/our-stock", compare: "/compare", auction: "/live-auction", request: "/request-a-bid", buy: "/how-to-buy", duty: "/duty-calculator",
     sheet: "/how-to-read-auction-sheet", vocab: "/vocabulary", about: "/about-us", contact: "/contact-us", login: "/login", register: "/register",
     account: "/my-account", admin: "/admin", authaction: "/auth-action" };
   var TITLES = { home: "Japanese auction car imports for Sri Lanka", stock: "Ex Stock", compare: "Compare vehicles", auction: "Live auction", request: "Request a bid",
-    buy: "How to buy", sheet: "How to read an auction sheet", vocab: "Import vocabulary", about: "About us", contact: "Contact us", login: "Sign in", register: "Create account",
+    buy: "How to buy", duty: "Duty calculator", sheet: "How to read an auction sheet", vocab: "Import vocabulary", about: "About us", contact: "Contact us", login: "Sign in", register: "Create account",
     account: "My account", admin: "Admin", authaction: "Your account" };
   var ACCOUNT_TABS = { "live-auction-request": "auction", "profile-settings": "profile", "my-inquiries": "inquiries" };
 
@@ -311,6 +311,68 @@
             h("li", null, h("b", null, "Deposit & bid"), h("span", null, "After a refundable deposit we bid up to your approved amount.")),
             h("li", null, h("b", null, "Track"), h("span", null, "Follow LC, shipping and delivery in My account."))),
           h(A.Button, { variant: "ghost", iconRight: "arrow-right", onClick: function () { p.nav("buy"); } }, "Full buying guide"))));
+  }
+
+  /* Duty calculator: Sri Lanka import duties and taxes for a car, from rates the admin keeps up to date. */
+  function Duty(p) {
+    var DC = window.DutyCalc;
+    var c = useState(null), cfg = c[0], setCfg = c[1];
+    var s = useState({ price: "", currency: "JPY", rate: "", basis: "CIF", type: "hybrid", size: "", age: "1", extras: true }), f = s[0], setF = s[1];
+    useEffect(function () {
+      var alive = true;
+      api.get("/api/duty-config").then(function (x) { if (alive) setCfg(x); }, function () { if (alive && DC) setCfg(DC.clean({})); });
+      return function () { alive = false; };
+    }, []);
+    if (!DC) return h(Loading, null);
+    if (!cfg) return h(Loading, { text: "Loading the latest rates…" });
+    function set(k) { return function (e) { var o = Object.assign({}, f); o[k] = e && e.target ? e.target.value : e; if (k === "currency") o.rate = ""; setF(o); }; }
+    var type = cfg.types.filter(function (t) { return t.id === f.type; })[0] || cfg.types[0];
+    var rate = f.rate !== "" ? f.rate : f.currency === "LKR" ? 1 : cfg.fx[f.currency];
+    var res = DC.calc(cfg, { price: f.price, currency: f.currency, rate: rate, basis: f.basis, type: type.id, size: f.size, age: f.age, extras: f.extras });
+    function money(n) { return "Rs " + Math.round(n).toLocaleString("en-US"); }
+    var started = String(f.price).trim() !== "" || String(f.size).trim() !== "";
+    var asOf = cfg.asOf ? new Date(cfg.asOf + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
+    var wa = A.site.whatsapp ? "https://wa.me/" + A.site.whatsapp + "?text=" + encodeURIComponent("Hi Direct Auto, I used the duty calculator: " + type.label + ", " + f.size + " " + type.unit + ", price " + f.price + " " + f.currency + ". Can you confirm the landed cost?") : null;
+    return h(Frag, null,
+      h(PageHead, { crumb: "Duty calculator", kicker: "Duty calculator", title: A.T("dutyTitle", "What will it cost to land your car?"), lead: A.T("dutyLead", "Customs duty, excise, luxury tax, VAT and SSCL for importing a car to Sri Lanka, worked out from the latest rates.") }),
+      h("div", { className: "ad-wrap ad-pagebody" },
+        h("div", { className: "ad-duty" },
+          h("form", { className: "ad-card ad-duty__form", onSubmit: function (e) { e.preventDefault(); }, "aria-label": "Car details" },
+            h("h2", { className: "ad-h3" }, "Your car"),
+            h(A.SelectField, { label: "Fuel type", value: type.id, onChange: set("type"), options: cfg.types.map(function (t) { return { value: t.id, label: t.label }; }) }),
+            h("div", { className: "ad-fgrid" },
+              h(A.TextField, { label: type.unit === "kW" ? "Motor power (kW)" : "Engine capacity (cc)", inputMode: "numeric", value: f.size, onChange: set("size"), placeholder: type.unit === "kW" ? "e.g. 80" : "e.g. 1496" }),
+              h(A.SelectField, { label: "Age when shipped", value: String(f.age), onChange: set("age"), options: DC.AGES.map(function (x, i) { return { value: String(i), label: x.label }; }) })),
+            h("div", { className: "ad-fgrid" },
+              h(A.TextField, { label: "Price", inputMode: "decimal", value: f.price, onChange: set("price"), placeholder: f.currency === "JPY" ? "e.g. 2,500,000" : f.currency === "USD" ? "e.g. 17,000" : "e.g. 5,000,000" }),
+              h(A.SelectField, { label: "Currency", value: f.currency, onChange: set("currency"), options: [{ value: "JPY", label: "Japanese yen (JPY)" }, { value: "USD", label: "US dollar (USD)" }, { value: "LKR", label: "Sri Lankan rupee (LKR)" }] })),
+            h("div", { className: "ad-fgrid" },
+              h(A.SelectField, { label: "The price is", value: f.basis, onChange: set("basis"), options: [{ value: "CIF", label: "CIF (shipping included)" }, { value: "FOB", label: "FOB (shipping not included)" }] }),
+              f.currency === "LKR" ? null : h(A.TextField, { label: "Rupees for 1 " + f.currency, inputMode: "decimal", value: f.rate === "" ? String(cfg.fx[f.currency]) : f.rate, onChange: set("rate"), hint: "Use your bank's TT selling rate." })),
+            h(A.Switch, { label: "Include bank, clearing and port costs", checked: f.extras, onChange: set("extras") })),
+          h("div", { className: "ad-card ad-duty__res", "aria-live": "polite" },
+            !started || !res.ok ? h(Frag, null,
+              h("h2", { className: "ad-h3" }, "Your estimate"),
+              h("p", { className: "ad-muted" }, started ? res.error : "Enter the fuel type, engine size, age and price to see the full breakdown."))
+            : h(Frag, null,
+              h("div", { className: "ad-duty__total" }, h("span", { className: "ad-small ad-muted" }, "Estimated landed cost"), h("b", null, money(res.total))),
+              h("div", { className: "ad-duty__sums" },
+                h("div", null, h("span", { className: "ad-small ad-muted" }, "Car (CIF)"), h("b", null, money(res.cif))),
+                h("div", null, h("span", { className: "ad-small ad-muted" }, "Taxes and levies"), h("b", null, money(res.gov))),
+                res.other ? h("div", null, h("span", { className: "ad-small ad-muted" }, "Other costs"), h("b", null, money(res.other))) : null),
+              h("table", { className: "ad-duty__table" },
+                h("tbody", null, res.lines.map(function (l) {
+                  return h("tr", { key: l.key, className: l.extra ? "is-extra" : "" },
+                    h("th", { scope: "row" }, l.label, l.note ? h("span", { className: "ad-small ad-muted" }, l.note) : null),
+                    h("td", null, money(l.amount)));
+                }))),
+              h("div", { className: "ad-row" },
+                h(A.Button, { variant: "accent", icon: "gavel", onClick: function () { p.nav("request"); } }, "Request this car"),
+                wa ? h(A.Button, { variant: "secondary", icon: "whatsapp", href: wa, target: "_blank", rel: "noopener" }, "Confirm on WhatsApp") : null)),
+            h("p", { className: "ad-small ad-muted" }, (cfg.note || "") + (asOf ? " Rates as of " + asOf + "." : "")))),
+        h(CTA, { title: "Want an exact figure?", text: "Send us the auction lot or the car you want and we'll confirm the landed cost before you open an LC." },
+          h(A.Button, { variant: "accent", size: "l", icon: "gavel", onClick: function () { p.nav("request"); } }, "Request a bid"),
+          h(A.Button, { variant: "secondary", size: "l", onClick: function () { p.nav("buy"); } }, "How buying works"))));
   }
 
   function Buy(p) {
@@ -615,6 +677,7 @@
     else if (pg === "auction") body = h(Auction, common);
     else if (pg === "request") body = h(Request, Object.assign({ prefill: prefill }, common));
     else if (pg === "buy") body = h(Buy, common);
+    else if (pg === "duty") body = h(Duty, common);
     else if (pg === "sheet") body = h(Sheet, common);
     else if (pg === "vocab") body = h(Vocab, common);
     else if (pg === "about") body = h(About, common);

@@ -36,6 +36,10 @@ router.post('/email-test', async (req, res) => {
 });
 
 router.use('/backup', require('./backup'));
+// Duty calculator rates (Admin > Website > Duty calculator).
+router.get('/duty-config', async (_req, res) => { const duty = require('../duty'); res.json({ value: await duty.get(), defaults: duty.defaults() }); });
+router.put('/duty-config', async (req, res) => { try { res.json({ value: await require('../duty').save(req.body) }); } catch (e) { res.status(500).json({ error: 'Could not save the rates.' }); } });
+router.delete('/duty-config', async (_req, res) => { res.json({ value: await require('../duty').reset() }); });
 router.get('/live-proxy-test', async (_req, res) => { try { res.json(await require('../liveproxy').probe()); } catch (e) { res.status(500).json({ error: 'Test failed.' }); } });
 
 // Add inventory countries from the vehicle form: { names: "India, Australia" } (comma or new line separated).

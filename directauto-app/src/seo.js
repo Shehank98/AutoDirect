@@ -15,6 +15,7 @@ const PAGES = {
   '/our-stock': ['Ex Stock', 'Imported cars in stock in Sri Lanka. Filter by brand, body type, price, year and inventory location.'],
   '/live-auction': ['Live auction', 'Watch live Japanese car auctions and let us bid for you, with the auction sheet translated before every bid.'],
   '/request-a-bid': ['Request a bid', 'Tell us the car, year and budget and we shortlist matching lots at this week\'s Japanese auctions.'],
+  '/duty-calculator': ['Duty calculator', 'Work out customs duty, excise, luxury tax, VAT and SSCL for importing a car to Sri Lanka, from the latest rates.'],
   '/how-to-buy': ['How to buy', 'From auction floor to your driveway: the steps, timelines and documents for importing a car from Japan.'],
   '/how-to-read-auction-sheet': ['How to read an auction sheet', 'Decode Japanese auction sheet grades and damage codes in a minute.'],
   '/vocabulary': ['Import vocabulary', 'FOB, CIF, LC and other car import terms explained in plain English.'],

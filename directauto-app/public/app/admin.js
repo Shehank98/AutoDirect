@@ -561,6 +561,71 @@
   function Card(p) { return h("section", { className: "ad-card" }, p.title ? h("div", { className: "ad-card__h" }, h("h3", { className: "ad-h3" }, p.title), p.text ? h("p", { className: "ad-small ad-muted" }, p.text) : null) : null, p.children); }
 
   // One saved form for a group of settings; `render(f, set, tog)` returns the fields.
+  /* Duty calculator rates: every number the public calculator uses, editable here. */
+  function DutyRates(p) {
+    var d = useLoad("/api/admin/duty-config");
+    var s = useState(null), f = s[0], setF = s[1], b = useState(false), busy = b[0], setBusy = b[1];
+    var r = useState(false), askReset = r[0], setAskReset = r[1];
+    useEffect(function () { if (d.data) setF(JSON.parse(JSON.stringify(d.data.value))); }, [d.data]);
+    if (d.error) return h(Err, { text: d.error });
+    if (!d.data || !f) return h("p", { className: "ad-muted" }, "Loading…");
+    var dirty = JSON.stringify(f) !== JSON.stringify(d.data.value);
+    function upd(fn) { var o = JSON.parse(JSON.stringify(f)); fn(o); setF(o); }
+    function val(path) { return function (e) { var v = e && e.target ? e.target.value : e; upd(function (o) { var k = path.split("."), x = o; for (var i = 0; i < k.length - 1; i++) x = x[k[i]]; x[k[k.length - 1]] = v; }); }; }
+    function numField(label, path, hint) { var k = path.split("."), v = f; k.forEach(function (x) { v = v == null ? v : v[x]; }); return h(A.TextField, { label: label, inputMode: "decimal", value: v == null ? "" : String(v), onChange: val(path), hint: hint }); }
+    function submit(e) {
+      e.preventDefault(); setBusy(true);
+      api.put("/api/admin/duty-config", f).then(function (x) { d.set({ value: x.value, defaults: d.data.defaults }); setBusy(false); p.say("Saved. The calculator uses the new rates now."); }, function (x) { setBusy(false); p.say(x.message, "danger"); });
+    }
+    function doReset() {
+      setBusy(true);
+      api.del("/api/admin/duty-config").then(function (x) { d.set({ value: x.value, defaults: d.data.defaults }); setBusy(false); setAskReset(false); p.say("Standard rates restored."); }, function (x) { setBusy(false); p.say(x.message, "danger"); });
+    }
+    var ages = window.DutyCalc ? window.DutyCalc.AGES : [{ label: "Up to 1 year" }, { label: "1 to 3 years" }, { label: "Over 3 years" }];
+    return h("form", { className: "ad-settings", onSubmit: submit },
+      h(Card, { title: "Duties and taxes", text: "Percentages used for every car. The surcharge applies on top of the customs duty." },
+        h("div", { className: "ad-fgrid" },
+          numField("Customs import duty (% of CIF)", "cidRate"),
+          numField("Surcharge (% of customs duty)", "surchargeRate"),
+          numField("VAT (%)", "vatRate"),
+          numField("SSCL (%)", "ssclRate"),
+          numField("VAT base uplift on CIF (%)", "vatUplift", "VAT and SSCL are worked out on CIF plus this %, plus customs duty and excise."),
+          numField("Entitlement levy (Rs)", "vel"),
+          numField("Customs fees (Rs)", "customsFees", "COM, EXM and SEL fixed charges."),
+          h(A.TextField, { label: "Rates as of", type: "date", value: f.asOf, onChange: val("asOf") })),
+        h(A.Switch, { label: "Charge the customs duty surcharge", checked: f.surchargeOn, onChange: val("surchargeOn") }),
+        h(A.TextField, { label: "Note under the result", multiline: true, rows: 2, value: f.note, onChange: val("note") })),
+      h(Card, { title: "Exchange rates and other costs", text: "Starting values on the page. Visitors can change the exchange rate themselves." },
+        h("div", { className: "ad-fgrid" },
+          numField("Rupees for 1 JPY", "fx.JPY"),
+          numField("Rupees for 1 USD", "fx.USD"),
+          numField("Freight and insurance (JPY)", "freightJPY", "Added when a visitor enters an FOB price."),
+          numField("Bank and LC charges (% of CIF)", "bankPct"),
+          numField("Clearing and port handling (Rs)", "clearing"),
+          numField("Direct Auto service fee (Rs)", "serviceFee", "Shown only when more than 0."))),
+      f.types.map(function (t, ti) {
+        return h(Card, { key: t.id, title: "Excise: " + t.label, text: "Rupees per " + t.unit + " for each size band and age. Leave \u201cUp to\u201d empty on the last band for \u201cand above\u201d. Leave an age empty if cars of that age can't be imported." },
+          h("div", { className: "ad-fgrid" },
+            numField("Luxury tax threshold (Rs of CIF)", "types." + ti + ".luxThreshold"),
+            numField("Luxury tax rate (% of the part above)", "types." + ti + ".luxRate")),
+          h("div", { className: "ad-dt" }, h("table", null,
+            h("thead", null, h("tr", null, h("th", null, "Up to (" + t.unit + ")"), ages.map(function (a, i) { return h("th", { key: i }, a.label); }), h("th", null, "Minimum (Rs)"), h("th", null, h("span", { className: "ad-sr" }, "Remove")))),
+            h("tbody", null, t.bands.map(function (bd, bi) {
+              var cell = function (path, label) { var k = path.split("."), v = bd; k.forEach(function (x) { v = v == null ? v : v[x]; }); return h("td", null, h("input", { className: "ad-input ad-input--s", inputMode: "numeric", "aria-label": label, value: v == null ? "" : String(v), onChange: val("types." + ti + ".bands." + bi + "." + path) })); };
+              return h("tr", { key: bi },
+                cell("to", "Up to, band " + (bi + 1)),
+                [0, 1, 2].map(function (i) { return h(R.Fragment, { key: i }, cell("rates." + i, ages[i].label + ", band " + (bi + 1))); }),
+                cell("min", "Minimum, band " + (bi + 1)),
+                h("td", null, h(A.Button, { variant: "ghost", size: "s", icon: "trash", "aria-label": "Remove band " + (bi + 1), onClick: function () { upd(function (o) { o.types[ti].bands.splice(bi, 1); }); } })));
+            })))),
+          h("div", null, h(A.Button, { variant: "secondary", size: "s", icon: "plus", onClick: function () { upd(function (o) { var bs = o.types[ti].bands, last = bs[bs.length - 1], prev = bs.length > 1 ? Number(bs[bs.length - 2].to) || 0 : 0; bs.splice(Math.max(bs.length - 1, 0), 0, { to: prev + 1, rates: last ? last.rates.slice() : [0, 0, 0] }); }); } }, "Add a band")));
+      }),
+      h(Card, { title: "Standard rates", text: "Go back to the rates that came with the website (gazettes up to 20 May 2026)." },
+        h("div", null, h(A.Button, { variant: "secondary", onClick: function () { setAskReset(true); } }, "Restore standard rates"))),
+      askReset ? h(Confirm, { title: "Restore standard rates?", text: "This replaces all your edited duty rates with the standard ones.", okLabel: "Restore", busy: busy, onOk: doReset, onCancel: function () { setAskReset(false); } }) : null,
+      h(SaveBar, { dirty: dirty, busy: busy, onReset: function () { setF(JSON.parse(JSON.stringify(d.data.value))); } }));
+  }
+
   function SettingsForm(p) {
     var d = useSettings();
     var s = useState(null), f = s[0], setF = s[1], b = useState(false), busy = b[0], setBusy = b[1];
@@ -1035,7 +1100,7 @@
   var DIRECTORY = [
     ["Cars and catalogue", "car", [["vehicles", "Vehicles", "Add, edit, price, photos, status"], ["manufacturers", "Brands", "Names and logos"], ["models", "Models", "Models for each brand"], ["types", "Body types", "Sedan, SUV, van…"], ["colours", "Colours", "Colour list"], ["features", "Features", "Options such as sunroof"]]],
     ["Customers", "users", [["inquiries", "Inquiries", "Messages and stock quotes"], ["requests", "Auction requests", "Track each import"], ["customers", "Customers", "Accounts"], ["admins", "Admins", "Who can open the admin"], ["newsletters", "Newsletter", "Subscribers"]]],
-    ["Website content", "layers", [["home", "Home page", "Sections and wording"], ["homeorder", "Home page order", "Choose which cars show first"], ["testimonials", "Testimonials", "Customer reviews"], ["buy", "How to buy", "Steps and deposit answer"], ["about", "About us", "Values and banner"], ["contact", "Contact & locations", "Showrooms and offices"], ["glossary", "Vocabulary", "Import terms"]]],
+    ["Website content", "layers", [["home", "Home page", "Sections and wording"], ["homeorder", "Home page order", "Choose which cars show first"], ["testimonials", "Testimonials", "Customer reviews"], ["buy", "How to buy", "Steps and deposit answer"], ["duty", "Duty calculator", "Duty, excise and tax rates"], ["about", "About us", "Values and banner"], ["contact", "Contact & locations", "Showrooms and offices"], ["glossary", "Vocabulary", "Import terms"]]],
     ["Look and feel", "palette", [["appearance", "Colours & fonts", "Themes, own colours, font"], ["seasons", "Seasons", "Christmas, Easter, Deepavali…"], ["site", "Site details", "Phone, WhatsApp, address, SEO"]]],
     ["Safety", "lock", [["backup", "Backup & restore", "Download, email, restore"]]]
   ];
@@ -1090,6 +1155,7 @@
     ["buy", "How to buy", "how to buy steps deposit"], ["about", "About us", "about us values banner"], ["contact", "Contact & locations", "contact showroom office location map"],
     ["glossary", "Vocabulary", "vocabulary glossary terms"], ["appearance", "Colours & fonts", "colour color theme font logo style dark light"],
     ["seasons", "Seasons", "season christmas easter deepavali snow santa hat"], ["site", "Site details", "phone whatsapp address footer header seo social instagram facebook hours logo"],
+    ["duty", "Duty calculator", "duty tax excise vat sscl luxury customs surcharge exchange rate calculator"],
     ["backup", "Backup & restore", "backup restore download data safe"]
   ];
   // Every editable text on the website: [key, label, page, section, built-in wording].
@@ -1265,7 +1331,7 @@
     ["Inventory", [["vehicles", "car", "Vehicles"], ["manufacturers", "tag", "Brands"], ["models", "layers", "Models"], ["types", "grid", "Body types"], ["colours", "palette", "Colours"], ["features", "check", "Features"]]],
     ["Customers", [["inquiries", "doc", "Inquiries"], ["requests", "send", "Auction requests"], ["customers", "users", "Customers"], ["admins", "lock", "Admins"], ["newsletters", "mail", "Newsletter"]]],
     ["Pages", [["buy", "ship", "How to buy"], ["about", "users", "About us"], ["contact", "pin", "Contact & locations"], ["glossary", "list", "Vocabulary"]]],
-    ["Website", [["home", "layers", "Home page"], ["homeorder", "grid", "Home page order"], ["testimonials", "star", "Testimonials"], ["seasons", "bell", "Seasons"], ["site", "settings", "Site details"], ["appearance", "palette", "Colours & fonts"]]],
+    ["Website", [["home", "layers", "Home page"], ["homeorder", "grid", "Home page order"], ["testimonials", "star", "Testimonials"], ["seasons", "bell", "Seasons"], ["duty", "doc", "Duty calculator"], ["site", "settings", "Site details"], ["appearance", "palette", "Colours & fonts"]]],
     ["Safety", [["backup", "lock", "Backup & restore"]]]
   ];
   var BLURB = {
@@ -1295,7 +1361,7 @@
     var label = NAV.reduce(function (a, g) { return a.concat(g[1]); }, []).filter(function (x) { return x[0] === mod; })[0];
     var group = NAV.filter(function (g) { return g[1].some(function (x) { return x[0] === mod; }); })[0][0];
     var common = { user: p.user, exit: p.onExit, say: say, changed: p.onDataChanged || function () {}, L: L, reloadL: function () { setLv(lv + 1); }, refreshStats: l.reload, go: go };
-    var body = mod === "overview" ? h(Overview, common) : mod === "appearance" ? h(Appearance, common) : mod === "site" ? h(SiteDetails, common) : mod === "home" ? h(HomeContent, common) : mod === "homeorder" ? h(HomeOrder, common) : mod === "seasons" ? h(Seasons, common) : mod === "admins" ? h(Admins, common) : mod === "backup" ? h(Backup, common) : mod === "buy" ? h(BuyPage, common) : mod === "about" ? h(AboutPage, common) : mod === "contact" ? h(ContactPage, common) : mod === "glossary" ? h(GlossaryPage, common) : mod === "testimonials" ? h(Testimonials, common) :
+    var body = mod === "overview" ? h(Overview, common) : mod === "appearance" ? h(Appearance, common) : mod === "site" ? h(SiteDetails, common) : mod === "duty" ? h(DutyRates, common) : mod === "home" ? h(HomeContent, common) : mod === "homeorder" ? h(HomeOrder, common) : mod === "seasons" ? h(Seasons, common) : mod === "admins" ? h(Admins, common) : mod === "backup" ? h(Backup, common) : mod === "buy" ? h(BuyPage, common) : mod === "about" ? h(AboutPage, common) : mod === "contact" ? h(ContactPage, common) : mod === "glossary" ? h(GlossaryPage, common) : mod === "testimonials" ? h(Testimonials, common) :
       !L ? h("p", { className: "ad-muted" }, "Loading…") :
       mod === "vehicles" ? h(Vehicles, common) : TAX[mod] ? h(Taxonomy, Object.assign({ mod: mod, key: mod }, common)) :
       mod === "inquiries" || mod === "requests" ? h(Tracking, Object.assign({ mod: mod, key: mod }, common)) :

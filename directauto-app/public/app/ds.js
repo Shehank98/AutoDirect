@@ -542,6 +542,7 @@
       { id: "buy", label: "Buying process", text: "Five steps, 30-45 days" },
       { id: "sheet", label: "Reading an auction sheet", text: "Grades & damage codes decoded" },
       { id: "vocab", label: "Import vocabulary", text: "FOB, CIF, LC and more" }] },
+    { id: "duty", label: "Duty calculator" },
     { id: "compare", label: "Compare" },
     { id: "about", label: "About", hidden: true },
     { id: "contact", label: "Contact" }
@@ -597,7 +598,7 @@
   }
 
   /* ---------- SiteFooter ---------- */
-  var FOOT_ROUTES = { "Ex Stock": "stock", "Live auction": "auction", "Compare vehicles": "compare", "Request a bid": "request", "How to buy": "buy", "Reading an auction sheet": "sheet", "Import vocabulary": "vocab", "About us": "about", "Contact us": "contact", "Sign in": "login", "Create account": "register", "My inquiries": "account", "Auction requests": "account", "Staff admin": "admin" };
+  var FOOT_ROUTES = { "Ex Stock": "stock", "Live auction": "auction", "Compare vehicles": "compare", "Request a bid": "request", "Duty calculator": "duty", "How to buy": "buy", "Reading an auction sheet": "sheet", "Import vocabulary": "vocab", "About us": "about", "Contact us": "contact", "Sign in": "login", "Create account": "register", "My inquiries": "account", "Auction requests": "account", "Staff admin": "admin" };
   function SiteFooter(p) {
     var s = useState(""), email = s[0], setEmail = s[1];
     var d = useState("idle"), state = d[0], setState = d[1];
@@ -608,7 +609,7 @@
       (HOOKS.subscribe ? HOOKS.subscribe(email) : Promise.reject(new Error("offline"))).then(function () { setState("done"); }, function () { setState("error"); });
     }
     var cols = [
-      ["Buy", ["Ex Stock", "Live auction", "Compare vehicles", "Request a bid"]],
+      ["Buy", ["Ex Stock", "Live auction", "Duty calculator", "Compare vehicles", "Request a bid"]],
       ["Learn", ["How to buy", "Reading an auction sheet", "Import vocabulary", "About us", "Contact us"].filter(function (x) { return x !== "About us" || SITE.showAbout === true; })],
       ["Account", ["Sign in", "Create account", "My inquiries", "Auction requests"]]
     ].filter(function (c) { return c[0] !== "Account" || (HOOKS.authOn && HOOKS.authOn()); });

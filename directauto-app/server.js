@@ -58,6 +58,7 @@ api.get('/config', (_req, res) => res.json({
 const formLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 15, message: 'Too many submissions. Please try again in a few minutes.' });
 api.post(['/inquiries', '/newsletter', '/live-inquiries'], formLimit);
 
+api.get('/duty-config', async (_req, res) => { res.set('Cache-Control', 'public, max-age=60'); res.json(await require('./src/duty').get()); });
 api.use('/', require('./src/routes/taxonomy'));
 api.use('/', require('./src/routes/catalog'));
 api.use('/vehicles', require('./src/routes/vehicles'));
