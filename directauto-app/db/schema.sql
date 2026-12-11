@@ -150,6 +150,11 @@ CREATE TABLE IF NOT EXISTS newsletters (
 ALTER TABLE vehicle ADD COLUMN IF NOT EXISTS trim         VARCHAR(100) DEFAULT '';
 ALTER TABLE vehicle ADD COLUMN IF NOT EXISTS stock_status VARCHAR(20)  NOT NULL DEFAULT 'Available'; -- Available | Ex Stock | Reserved | In transit | Sold
 CREATE INDEX IF NOT EXISTS idx_vehicle_stock_status ON vehicle(stock_status);
+-- "My account" lists a customer's own requests; the admin lists newest first.
+CREATE INDEX IF NOT EXISTS idx_inquiries_uid       ON inquiries(uid);
+CREATE INDEX IF NOT EXISTS idx_live_inquiries_uid  ON live_inquiries(uid);
+CREATE INDEX IF NOT EXISTS idx_inquiries_created   ON inquiries(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_live_inq_created    ON live_inquiries(created_at DESC);
 
 -- Order tracking: every inquiry / auction request moves through the same 7 stages (0..6):
 -- Requested, Bidding, Won, LC opened, Shipped, Arrived, Delivered. Admin updates these.

@@ -15,13 +15,14 @@ app.disable('x-powered-by');
 app.set('trust proxy', 1); // behind Railway's proxy (correct protocol / client IP)
 
 // Basic hardening headers. No CSP on purpose: the Live auction page embeds a third-party site.
-app.use((_req, res, next) => {
+app.use((req, res, next) => {
   res.set({
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'SAMEORIGIN',          // our pages can't be framed by other sites
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   });
+  if (req.secure) res.set('Strict-Transport-Security', 'max-age=15552000');   // browsers keep using https for 180 days
   next();
 });
 

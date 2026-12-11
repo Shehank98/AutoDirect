@@ -83,7 +83,7 @@ function render(req, catalog) {
 }
 
 function robots(req) {
-  return ['User-agent: *', 'Disallow: /admin', 'Disallow: /api/', 'Disallow: /my-account', '', `Sitemap: ${baseUrl(req)}/sitemap.xml`, ''].join('\n');
+  return ['User-agent: *', 'Disallow: /admin', 'Disallow: /api/', 'Disallow: /my-account', 'Disallow: /live-proxy/', '', `Sitemap: ${baseUrl(req)}/sitemap.xml`, ''].join('\n');
 }
 
 function sitemap(req, catalog) {

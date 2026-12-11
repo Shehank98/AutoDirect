@@ -203,6 +203,7 @@
   function Home(p) {
     return h(Frag, null,
       h("section", { className: "ad-sec ad-hb-sec" }, h("div", { className: "ad-wrap" },
+        h("h1", { className: "ad-sr" }, A.T("seoTitle", "Japanese auction car imports for Sri Lanka") + " | Direct Auto"),
         h(A.HomeStock, { onSearch: p.onSearch, onRequest: function () { p.nav("request"); }, renderCard: function (v) { return vehicleCard(p, v); },
           tray: h(A.CompareTray, { floating: true, items: p.cmp.map(byRef).filter(Boolean), onRemove: p.toggleCmp, onClear: p.clearCmp, onCompare: function () { p.nav("compare"); } }) }))),
       !A.on("showAuction") ? null : h(Sec, { tint: true, kicker: "Live auction", title: A.T("auctionTitle", "Watch Japan auctions live"), lead: A.T("auctionLead", "Browse live lots from Japanese auction houses without leaving Direct Auto."),
@@ -420,12 +421,12 @@
   }
 
   function NotFound(p) {
-    return h("div", { className: "ad-wrap ad-pagebody" }, h(A.Empty, { icon: "search", title: "Page not found", text: "That page doesn’t exist any more." },
+    return h("div", { className: "ad-wrap ad-pagebody" }, h(A.Empty, { h1: true, icon: "search", title: "Page not found", text: "That page doesn’t exist any more." },
       h("div", { className: "ad-row" }, h(A.Button, { onClick: function () { p.nav("home"); } }, "Go home"), h(A.Button, { variant: "secondary", onClick: function () { p.nav("stock"); } }, "Ex Stock"))));
   }
 
   function Login(p) {
-    return h("div", { className: "ad-wrap ad-authpage" }, h(A.AuthCard, { key: p.mode, mode: p.mode, onDone: p.onLogin }),
+    return h("div", { className: "ad-wrap ad-authpage" }, h("h1", { className: "ad-sr" }, p.mode === "register" ? "Create an account" : "Sign in"), h(A.AuthCard, { key: p.mode, mode: p.mode, onDone: p.onLogin }),
       p.note ? h("p", { className: "ad-small ad-muted ad-center" }, p.note) : null);
   }
 
@@ -447,7 +448,7 @@
   }
 
   function AccountsOff(p) {
-    return h("div", { className: "ad-wrap ad-pagebody" }, h(A.Empty, { icon: "user", title: "Customer accounts are not available yet", text: "You can still request quotes and auction bids without an account. We reply by phone or WhatsApp." },
+    return h("div", { className: "ad-wrap ad-pagebody" }, h(A.Empty, { h1: true, icon: "user", title: "Customer accounts are not available yet", text: "You can still request quotes and auction bids without an account. We reply by phone or WhatsApp." },
       h("div", { className: "ad-row" }, h(A.Button, { variant: "accent", icon: "gavel", onClick: function () { p.nav("request"); } }, "Request a bid"), h(A.Button, { variant: "secondary", onClick: function () { p.nav("stock"); } }, "Ex Stock"))));
   }
 

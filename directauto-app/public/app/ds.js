@@ -530,7 +530,7 @@
   }
   function Empty(p) {
     return h("div", { className: "ad-empty" }, h("div", { className: "ad-empty__icon" }, h(Icon, { name: p.icon || "search", size: 24 })),
-      h("h3", { className: "ad-h3" }, p.title), p.text ? h("p", { className: "ad-muted" }, p.text) : null, p.children);
+      h(p.h1 ? "h1" : "h3", { className: "ad-h3" }, p.title), p.text ? h("p", { className: "ad-muted" }, p.text) : null, p.children);
   }
 
   /* ---------- SiteHeader ---------- */
