@@ -169,28 +169,57 @@ function rewriteHtml(html, token, c, host, pageUrl, cookies) {
   const bm = /<base\b[^>]*\bhref\s*=\s*(["'])(.*?)\1[^>]*>/i.exec(html);
   if (bm) { try { base = new URL(bm[2], pageUrl).href; } catch (_e) { /* keep */ } html = html.replace(bm[0], ''); }
   const map = mapper(token, c, base);
+  // Rewrite only the markup. Script bodies are left exactly as they are: links inside JavaScript strings are handled
+  // in the browser by the shim, and rewriting them here breaks the page's scripts.
+  const out = [];
+  const re = /(<script\b[^>]*>)([\s\S]*?)(<\/script\s*>)/gi;
+  let last = 0, m;
+  while ((m = re.exec(html))) {
+    out.push(rewriteMarkup(html.slice(last, m.index), map), rewriteMarkup(m[1], map), m[2], m[3]);
+    last = re.lastIndex;
+  }
+  out.push(rewriteMarkup(html.slice(last), map));
+  html = out.join('');
+  const tag = shim(token, c, host, cookies);
+  const head = /<head(\s[^>]*)?>/i;
+  return head.test(html) ? html.replace(head, (x) => x + tag) : tag + html;
+}
+
+function rewriteMarkup(html, map) {
+  const q = (v, quote) => quote + (quote === '"' ? v.replace(/"/g, '&quot;') : v.replace(/'/g, '&#39;')) + quote;
   html = html.replace(/(\s(?:href|src|action|poster|data-src|data-href|data-url|formaction)\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi,
-    (m, pre, dq, sq) => pre + '"' + map(dq != null ? dq : sq).replace(/"/g, '&quot;') + '"');
-  html = html.replace(/(\ssrcset\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi, (m, pre, dq, sq) => {
+    (x, pre, dq, sq) => pre + (dq != null ? q(map(dq), '"') : q(map(sq), "'")));
+  html = html.replace(/(\ssrcset\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi, (x, pre, dq, sq) => {
     const v = (dq != null ? dq : sq).split(',').map((part) => { const t = part.trim().split(/\s+/); t[0] = map(t[0]); return t.join(' '); }).join(', ');
-    return pre + '"' + v.replace(/"/g, '&quot;') + '"';
+    return pre + q(v, dq != null ? '"' : "'");
   });
-  html = html.replace(/(<meta[^>]+http-equiv\s*=\s*["']?refresh["']?[^>]*content\s*=\s*["'][^"']*?url=)([^"';]+)/gi, (m, pre, u) => pre + map(u));
+  html = html.replace(/(<meta[^>]+http-equiv\s*=\s*["']?refresh["']?[^>]*content\s*=\s*["'][^"']*?url=)([^"';]+)/gi, (x, pre, u) => pre + map(u));
   html = rewriteCss(html, map);
   html = html.replace(/\starget\s*=\s*(["']?)_(blank|new|top|parent)\1/gi, ' target="_self"');   // nothing opens a new tab
   html = html.replace(/\s(integrity|nonce)\s*=\s*(?:"[^"]*"|'[^']*')/gi, '');
-  const tag = shim(token, c, host, cookies);
-  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + tag) : tag + html;
+  return html;
 }
 
 // ---------- the route ----------
 router.use((req, res, next) => {
   res.set({
     'Content-Security-Policy': 'sandbox allow-scripts allow-forms allow-downloads',   // opaque origin: no access to this site's storage or sign-in
-    'Access-Control-Allow-Origin': '*',
     'Referrer-Policy': 'no-referrer',
     'X-Robots-Tag': 'noindex',
   });
+  // The proxied page runs in a sandbox, so its own background requests arrive from origin "null", often with
+  // credentials. Answer them as the auction site would for its own pages (login cookies live on our server, not here).
+  const origin = req.get('origin');
+  if (origin === 'null') res.set({ 'Access-Control-Allow-Origin': 'null', 'Access-Control-Allow-Credentials': 'true', Vary: 'Origin' });
+  else res.set('Access-Control-Allow-Origin', '*');
+  if (req.method === 'OPTIONS') {
+    res.set({
+      'Access-Control-Allow-Methods': 'GET, POST, HEAD',
+      'Access-Control-Allow-Headers': String(req.get('access-control-request-headers') || 'Content-Type, X-Requested-With').slice(0, 500),
+      'Access-Control-Max-Age': '600',
+    });
+    return res.status(204).end();
+  }
   next();
 });
 router.use(express.raw({ type: () => true, limit: '5mb' }));
