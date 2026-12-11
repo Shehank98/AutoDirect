@@ -1097,7 +1097,7 @@
     var url = p.url;
     // Proxy mode (Admin > Site details > Live auction): the viewer is served through our own server, so its login cookies are kept
     // there and its links and pop-ups open inside this same frame. The random token is this visitor's private login jar.
-    var viaProxy = SITE.liveProxy === true;
+    var viaProxy = SITE.liveProxy === true, ownOrigin = false;
     if (viaProxy) {
       try {
         var pu = new URL(p.url), tok = "";
@@ -1107,7 +1107,9 @@
           tok = Array.prototype.map.call(bytes, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
           try { localStorage.setItem("da_live_token", tok); } catch (e) { /* private window: a new login each visit */ }
         }
-        url = "/live-proxy/" + tok + "/" + pu.host + pu.pathname + pu.search;
+        var po = /^https?:\/\/[a-z0-9.:-]+$/i.test(SITE.liveProxyOrigin || "") && SITE.liveProxyOrigin !== location.origin ? SITE.liveProxyOrigin : "";
+        ownOrigin = !!po;
+        url = po + "/live-proxy/" + tok + "/" + pu.host + pu.pathname + pu.search;
       } catch (e) { viaProxy = false; }
     }
     // How much of the other site's top (menu, contact bar, red notice) and bottom (footer) to keep out of sight. Editable in Admin > Site details.
@@ -1123,7 +1125,7 @@
       h("div", { className: "ad-live__frame", style: { "--live-top": crop("liveCropTop"), "--live-bottom": crop("liveCropBottom"), "--live-left": crop("liveCropLeft"), "--live-right": crop("liveCropRight") } },
         loading ? h("div", { className: "ad-live__loading", role: "status" }, h("span", { className: "ad-spinner", "aria-hidden": true }), "Loading the auction viewer…") : null,
         h("iframe", { key: tick, src: url, title: "Live Japan car auctions", loading: "eager", onLoad: function () { setLoading(false); }, referrerPolicy: "no-referrer-when-downgrade",
-          sandbox: viaProxy ? "allow-scripts allow-forms allow-downloads" : "allow-scripts allow-forms allow-same-origin allow-downloads", allow: "fullscreen" })),
+          sandbox: viaProxy ? (ownOrigin ? "allow-scripts allow-forms allow-downloads allow-same-origin" : "allow-scripts allow-forms allow-downloads") : "allow-scripts allow-forms allow-same-origin allow-downloads", allow: "fullscreen" })),
       h("p", { className: "ad-small ad-muted" }, "Nothing showing? Press Reload. Still stuck? ", h("a", { className: "ad-link", href: "/contact-us", onClick: function (e) { e.preventDefault(); HOOKS.go && HOOKS.go("contact"); } }, "Tell us"), " and we’ll help you find the car."));
   }
 

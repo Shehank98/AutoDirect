@@ -113,3 +113,8 @@ Admin > Site details > Live auction > "Keep the viewer's logins and links inside
 fetched by our server (`src/liveproxy.js`) and shown from `/live-proxy/<token>/<host>/...`. Its login cookies are kept in the
 `live_jar` table (one jar per visitor token), and its links and pop-ups open in the same frame. Only the auction site's own domain
 (jpcenter.ru, carvector.com, the domain of the Live auction link and any in `LIVE_PROXY_DOMAINS`) and the hosts in `LIVE_PROXY_HOSTS` can be fetched. It is off by default.
+
+For the search filters to work, give the proxy its own web address that points at this same server (for example a
+custom domain `live.yourdomain.com` added to the Railway service) and set `LIVE_PROXY_ORIGIN=https://live.yourdomain.com`.
+The auction pages then share that origin, so their result frames can talk to each other, while staying cut off from this
+site's own storage and sign-in. That address serves only the proxy.

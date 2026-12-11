@@ -21,6 +21,25 @@ const db = require('../db/pool');
 const settings = require('./settings');
 
 const router = express.Router();
+
+// Optional second web address for the proxy (LIVE_PROXY_ORIGIN, e.g. https://live.example.com) pointing at this same
+// server. On its own address the auction pages can share one origin, so their frames can talk to each other, while
+// they still cannot reach this site's storage or sign-in, which live on the main address.
+const PROXY_ORIGIN = (() => {
+  try { const u = new URL(String(process.env.LIVE_PROXY_ORIGIN || '').trim()); return { origin: u.origin, host: u.host.toLowerCase() }; } catch (_e) { return null; }
+})();
+function onProxyHost(req) { return !!PROXY_ORIGIN && String(req.get('host') || '').toLowerCase() === PROXY_ORIGIN.host; }
+// Mounted first in server.js: the proxy's address serves the proxy and nothing else (never our app or its sign-in).
+// A request that escaped the rewriting (for example a script sending the page to "/lots") arrives at the root of the
+// proxy's address; the Referer (same-origin only) says which proxied site it belongs to, so it is sent back there.
+function hostGuard(req, res, next) {
+  if (onProxyHost(req) && !req.path.startsWith(PREFIX.slice(0, -1))) {
+    const m = /\/live-proxy\/([a-f0-9]{32,64})\/([^/?#]+)/.exec(String(req.get('referer') || ''));
+    if (m && (req.method === 'GET' || req.method === 'HEAD' || req.method === 'POST')) return res.redirect(307, PREFIX + m[1] + '/' + m[2] + req.originalUrl);
+    return res.status(404).type('text').send('Not found');
+  }
+  next();
+}
 const PREFIX = '/live-proxy/';
 const TOKEN_RE = /^[a-f0-9]{32,64}$/;
 const MAX_BODY = 30 * 1024 * 1024;
@@ -60,9 +79,15 @@ function privateIp(ip) {
   const [a, b] = ip.split('.').map(Number);
   return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
 }
+const dnsCache = new Map();   // host -> { ok, at }: one lookup per host every 5 minutes, not one per request
 async function publicHost(name) {
+  const hit = dnsCache.get(name);
+  if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.ok;
   const rows = await dns.lookup(name, { all: true });
-  return rows.length > 0 && rows.every((r) => !privateIp(r.address));
+  const ok = rows.length > 0 && rows.every((r) => !privateIp(r.address));
+  dnsCache.set(name, { ok, at: Date.now() });
+  if (dnsCache.size > 200) dnsCache.delete(dnsCache.keys().next().value);
+  return ok;
 }
 
 // ---------- cookie jars (kept on the server, one per visitor token) ----------
@@ -124,6 +149,14 @@ function mapper(token, c, baseUrl) {
     if (!u) return u;
     const s = String(u).trim();
     if (!s || s[0] === '#' || /^(javascript|data|mailto|tel|blob|about):/i.test(s)) return u;
+    // Plain string rewrites first, so template placeholders such as {$id} are kept exactly as written
+    // (URL parsing would encode the braces and break the page's own templates).
+    let baseHost = '';
+    try { baseHost = new URL(baseUrl).host; } catch (_e) { /* ignore */ }
+    if (/^\/(?!\/)/.test(s)) return baseHost && allowed(c, baseHost) ? PREFIX + token + '/' + baseHost + s : u;
+    const m = /^(?:https?:)?\/\/([^/?#]+)(.*)$/i.exec(s);
+    if (m) return allowed(c, m[1].toLowerCase()) ? PREFIX + token + '/' + m[1].toLowerCase() + (m[2] && m[2][0] === '/' ? m[2] : '/' + (m[2] || '')) : u;
+    if (/[{}$]/.test(s)) return u;   // relative template value: the browser resolves it against the proxied page
     let abs;
     try { abs = new URL(s, baseUrl); } catch (_e) { return u; }
     if (abs.protocol !== 'http:' && abs.protocol !== 'https:') return u;
@@ -153,7 +186,7 @@ function shim(token, c, host, cookies) {
     'document.addEventListener("submit",function(e){var f=e.target;if(!f||!f.getAttribute)return;var ac=f.getAttribute("action");if(ac!=null){var m=map(ac);if(m!==ac)f.setAttribute("action",m);}f.target="_self";},true);' +
     'function mem(){var d={};return{getItem:function(k){return k in d?d[k]:null;},setItem:function(k,v){d[k]=String(v);},removeItem:function(k){delete d[k];},clear:function(){d={};},key:function(i){return Object.keys(d)[i]||null;},get length(){return Object.keys(d).length;}};}' +
     'try{window.localStorage;}catch(e){try{Object.defineProperty(window,"localStorage",{value:mem(),configurable:true});Object.defineProperty(window,"sessionStorage",{value:mem(),configurable:true});}catch(e2){}}' +
-    'try{document.cookie;}catch(e){try{var cj={};String(C.k).split("; ").forEach(function(p){var i=p.indexOf("=");if(i>0)cj[p.slice(0,i)]=p.slice(i+1);});' +
+    'if(true){try{var cj={};String(C.k).split("; ").forEach(function(p){var i=p.indexOf("=");if(i>0)cj[p.slice(0,i)]=p.slice(i+1);});' +
     'Object.defineProperty(document,"cookie",{get:function(){return Object.keys(cj).map(function(k){return k+"="+cj[k];}).join("; ");},' +
     'set:function(s){s=String(s);var p=s.split(";")[0],i=p.indexOf("=");if(i<1)return;var k=p.slice(0,i).trim(),v=p.slice(i+1);' +
     'if(/max-age=(0|-)|expires=[^;]*19[0-6]\\d|expires=thu, 01 jan 1970/i.test(s))delete cj[k];else cj[k]=v;' +
@@ -202,9 +235,16 @@ function rewriteMarkup(html, map) {
 
 // ---------- the route ----------
 router.use((req, res, next) => {
+  // The auction page loads its search results into frames of its own. Those frames sit inside the sandboxed page,
+  // so our site-wide X-Frame-Options would block them; proxied pages are sandboxed and need no such header.
+  res.removeHeader('X-Frame-Options');
+  const isolated = onProxyHost(req);
+  // With a proxy address configured, proxy pages are only served there.
+  if (PROXY_ORIGIN && !isolated && (req.method === 'GET' || req.method === 'HEAD')) return res.redirect(302, PROXY_ORIGIN.origin + req.originalUrl);
   res.set({
-    'Content-Security-Policy': 'sandbox allow-scripts allow-forms allow-downloads',   // opaque origin: no access to this site's storage or sign-in
-    'Referrer-Policy': 'no-referrer',
+    // Main address: opaque origin, no access to this site's storage or sign-in. Proxy address: its own origin, shared by the auction frames.
+    'Content-Security-Policy': isolated ? 'sandbox allow-scripts allow-forms allow-downloads allow-same-origin' : 'sandbox allow-scripts allow-forms allow-downloads',
+    'Referrer-Policy': isolated ? 'same-origin' : 'no-referrer',   // same-origin only: lets hostGuard route stray requests, never leaks the token
     'X-Robots-Tag': 'noindex',
   });
   // The proxied page runs in a sandbox, so its own background requests arrive from origin "null", often with
@@ -222,6 +262,7 @@ router.use((req, res, next) => {
   }
   next();
 });
+router.use(require('compression')());   // pages and scripts travel to the visitor compressed
 router.use(express.raw({ type: () => true, limit: '5mb' }));
 
 // Errors reported by the proxied page itself, so a blank or stuck page can be diagnosed from the server log. No page content, no passwords.
@@ -265,7 +306,7 @@ router.all(/^\/([a-f0-9]{32,64})\/([^/]+)(\/.*)?$/, async (req, res) => {
     const entry = await loadJar(token);
     const headers = {
       'user-agent': UA, 'accept': req.get('accept') || '*/*', 'accept-language': req.get('accept-language') || 'en',
-      'accept-encoding': 'identity', 'referer': ok.scheme + '://' + host + '/',
+      'referer': ok.scheme + '://' + host + '/',
     };
     const ck = cookieHeader(entry, host); if (ck) headers.cookie = ck;
     if (req.method === 'POST') {
@@ -346,3 +387,4 @@ async function cleanup() { try { await db.query("DELETE FROM live_jar WHERE upda
 module.exports = router;
 module.exports.cleanup = cleanup;
 module.exports.probe = probe;
+module.exports.hostGuard = hostGuard;

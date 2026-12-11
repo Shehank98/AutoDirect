@@ -25,6 +25,8 @@ app.use((_req, res, next) => {
   next();
 });
 
+app.use(require('./src/liveproxy').hostGuard);   // the Live auction proxy's own address serves only the proxy
+
 // The site and API share one origin, so CORS is off unless you explicitly allow an origin.
 if (process.env.CORS_ORIGIN) app.use(require('cors')({ origin: process.env.CORS_ORIGIN.split(',').map((s) => s.trim()) }));
 

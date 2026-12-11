@@ -19,6 +19,7 @@ const site = () => ({
   instagram: process.env.SITE_INSTAGRAM || 'https://www.instagram.com/directautoimport.lk/',
   liveAuctionUrl: process.env.LIVE_AUCTION_URL || 'https://jpcenter.ru/on?classic',
   liveAuctionHint: process.env.LIVE_AUCTION_HINT || '',
+  liveProxyOrigin: (process.env.LIVE_PROXY_ORIGIN || '').trim().replace(/\/+$/, ''),   // second address for the Live auction proxy (optional)
   // Optional third-party widgets (off unless set). Values are validated again in the browser before loading.
   gaId: process.env.GA_MEASUREMENT_ID || '',                       // Google Analytics 4, e.g. G-XXXXXXXXXX
   tawkId: process.env.TAWK_PROPERTY_ID || '',                      // Tawk.to live chat property id
