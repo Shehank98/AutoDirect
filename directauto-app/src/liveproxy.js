@@ -33,13 +33,16 @@ async function config() {
   if (cfg.v && Date.now() - cfg.at < 30000) return cfg.v;
   const o = await settings.overrides();
   const link = o.liveAuctionUrl || process.env.LIVE_AUCTION_URL || 'https://jpcenter.ru/on?classic';
-  let base = '';
-  try { base = baseDomain(new URL(link).hostname); } catch (_e) { /* bad link, proxy refuses everything but explicit hosts */ }
+  // The auction viewer is spread over more than one company domain (jpcenter.ru pages load their lots from carvector.com),
+  // so both are allowed by default, plus the domain of the configured link and any in LIVE_PROXY_DOMAINS.
+  const bases = new Set(['jpcenter.ru', 'carvector.com']);
+  try { bases.add(baseDomain(new URL(link).hostname)); } catch (_e) { /* bad link */ }
+  for (const d of String(process.env.LIVE_PROXY_DOMAINS || '').split(',')) { const t = d.trim().toLowerCase(); if (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(t)) bases.add(t); }
   const explicit = new Map();   // "host[:port]" -> "http" | "https"
   for (const raw of String(process.env.LIVE_PROXY_HOSTS || '').split(',')) {
     try { const u = new URL(raw.trim()); explicit.set(u.host.toLowerCase(), u.protocol.replace(':', '')); } catch (_e) { /* skip */ }
   }
-  cfg = { at: Date.now(), v: { enabled: o.liveProxy === true || process.env.LIVE_PROXY === '1', base, explicit } };
+  cfg = { at: Date.now(), v: { enabled: o.liveProxy === true || process.env.LIVE_PROXY === '1', bases: [...bases], explicit } };
   return cfg.v;
 }
 function baseDomain(h) { const p = String(h).toLowerCase().split('.'); return p.length <= 2 ? p.join('.') : p.slice(-2).join('.'); }
@@ -48,7 +51,7 @@ function allowed(c, host) {
   host = String(host || '').toLowerCase();
   if (c.explicit.has(host)) return { scheme: c.explicit.get(host), checkIp: false };
   const name = host.split(':')[0];
-  if (c.base && host === name && (name === c.base || name.endsWith('.' + c.base)) && /^[a-z0-9.-]+$/.test(name)) return { scheme: 'https', checkIp: true };
+  if (host === name && /^[a-z0-9.-]+$/.test(name) && c.bases.some((b) => name === b || name.endsWith('.' + b))) return { scheme: 'https', checkIp: true };
   return null;
 }
 
@@ -87,10 +90,11 @@ function storeCookies(entry, host, setCookies) {
     const eq = parts[0].indexOf('=');
     if (eq < 1) continue;
     const name = parts[0].slice(0, eq), value = parts[0].slice(eq + 1);
-    let domain = hostname, expires = 0, drop = false;
+    let domain = hostname, expires = 0, drop = false, httpOnly = false;
     for (const a of parts.slice(1)) {
       const i = a.indexOf('='), k = (i < 0 ? a : a.slice(0, i)).toLowerCase(), v = i < 0 ? '' : a.slice(i + 1);
-      if (k === 'domain' && v) domain = v.replace(/^\./, '').toLowerCase();
+      if (k === 'httponly') httpOnly = true;
+      else if (k === 'domain' && v) domain = v.replace(/^\./, '').toLowerCase();
       else if (k === 'max-age') { const n = parseInt(v, 10); if (isFinite(n)) { if (n <= 0) drop = true; else expires = Date.now() + n * 1000; } }
       else if (k === 'expires' && !expires) { const t = Date.parse(v); if (isFinite(t)) { if (t <= Date.now()) drop = true; else expires = t; } }
     }
@@ -98,16 +102,17 @@ function storeCookies(entry, host, setCookies) {
     const key = domain + '|' + name;
     if (drop || !value) { if (entry.jar[key]) { delete entry.jar[key]; changed = true; } continue; }
     if (Object.keys(entry.jar).length >= MAX_JAR && !entry.jar[key]) continue;
-    entry.jar[key] = { n: name, v: value.slice(0, 4000), d: domain, e: expires };
+    entry.jar[key] = { n: name, v: value.slice(0, 4000), d: domain, e: expires, h: httpOnly ? 1 : 0 };
     changed = true;
   }
   return changed;
 }
-function cookieHeader(entry, host) {
+function cookieHeader(entry, host, scriptOnly) {
   const hostname = host.split(':')[0], now = Date.now(), out = [];
   for (const k of Object.keys(entry.jar)) {
     const c = entry.jar[k];
     if (c.e && c.e < now) { delete entry.jar[k]; continue; }
+    if (scriptOnly && c.h) continue;
     if (hostname === c.d || hostname.endsWith('.' + c.d)) out.push(c.n + '=' + c.v);
   }
   return out.join('; ');
@@ -129,12 +134,12 @@ function mapper(token, c, baseUrl) {
 function rewriteCss(text, map) {
   return text.replace(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/gi, (m, q, u) => 'url(' + q + map(u) + q + ')');
 }
-function shim(token, c, host) {
-  const cfgJson = JSON.stringify({ p: PREFIX + token + '/', h: host, b: c.base, x: [...c.explicit.keys()] }).replace(/</g, '\\u003c');
+function shim(token, c, host, cookies) {
+  const cfgJson = JSON.stringify({ p: PREFIX + token + '/', h: host, b: c.bases, x: [...c.explicit.keys()], k: cookies || '' }).replace(/</g, '\\u003c');
   // Runs first in every proxied page. Keeps links, forms, pop-ups and script requests inside the proxy and stands in for
   // storage the sandboxed page cannot use.
   return '<script>(function(){var C=' + cfgJson + ';' +
-    'function ok(h){h=h.toLowerCase();return h===C.b||h.slice(-C.b.length-1)==="."+C.b||C.x.indexOf(h)>-1;}' +
+    'function ok(h){h=h.toLowerCase();for(var i=0;i<C.b.length;i++){if(h===C.b[i]||h.slice(-C.b[i].length-1)==="."+C.b[i])return true;}return C.x.indexOf(h)>-1;}' +
     'function map(u){try{if(u==null)return u;var s=String(u);if(!s||s.charAt(0)==="#"||/^(javascript|data|mailto|tel|blob|about):/i.test(s))return u;' +
     'if(s.indexOf(C.p)===0)return u;' +
     'if(s.charAt(0)==="/"&&s.charAt(1)!=="/")return C.p+C.h+s;' +
@@ -148,13 +153,18 @@ function shim(token, c, host) {
     'document.addEventListener("submit",function(e){var f=e.target;if(!f||!f.getAttribute)return;var ac=f.getAttribute("action");if(ac!=null){var m=map(ac);if(m!==ac)f.setAttribute("action",m);}f.target="_self";},true);' +
     'function mem(){var d={};return{getItem:function(k){return k in d?d[k]:null;},setItem:function(k,v){d[k]=String(v);},removeItem:function(k){delete d[k];},clear:function(){d={};},key:function(i){return Object.keys(d)[i]||null;},get length(){return Object.keys(d).length;}};}' +
     'try{window.localStorage;}catch(e){try{Object.defineProperty(window,"localStorage",{value:mem(),configurable:true});Object.defineProperty(window,"sessionStorage",{value:mem(),configurable:true});}catch(e2){}}' +
-    'try{document.cookie;}catch(e){try{var cj={};Object.defineProperty(document,"cookie",{get:function(){return Object.keys(cj).map(function(k){return k+"="+cj[k];}).join("; ");},set:function(s){var p=String(s).split(";")[0],i=p.indexOf("=");if(i>0)cj[p.slice(0,i).trim()]=p.slice(i+1);},configurable:true});}catch(e2){}}' +
+    'try{document.cookie;}catch(e){try{var cj={};String(C.k).split("; ").forEach(function(p){var i=p.indexOf("=");if(i>0)cj[p.slice(0,i)]=p.slice(i+1);});' +
+    'Object.defineProperty(document,"cookie",{get:function(){return Object.keys(cj).map(function(k){return k+"="+cj[k];}).join("; ");},' +
+    'set:function(s){s=String(s);var p=s.split(";")[0],i=p.indexOf("=");if(i<1)return;var k=p.slice(0,i).trim(),v=p.slice(i+1);' +
+    'if(/max-age=(0|-)|expires=[^;]*19[0-6]\\d|expires=thu, 01 jan 1970/i.test(s))delete cj[k];else cj[k]=v;' +
+    'try{var x=new XMLHttpRequest();x.open("POST",C.p+"__cookie/"+C.h,false);x.setRequestHeader("Content-Type","text/plain");x.send(s);}catch(e3){}},configurable:true});}catch(e2){}' +
+    'try{Object.defineProperty(navigator,"cookieEnabled",{get:function(){return true;},configurable:true});}catch(e4){}}' +
     'function rep(m){try{navigator.sendBeacon(C.p+"__log",String(m).slice(0,300));}catch(e){}}' +
     'window.addEventListener("error",function(e){rep("js error: "+e.message+" @ "+(e.filename||"").slice(-80));});' +
     'window.addEventListener("unhandledrejection",function(e){rep("promise: "+(e.reason&&e.reason.message||e.reason));});' +
     '})();</script>';
 }
-function rewriteHtml(html, token, c, host, pageUrl) {
+function rewriteHtml(html, token, c, host, pageUrl, cookies) {
   let base = pageUrl;
   const bm = /<base\b[^>]*\bhref\s*=\s*(["'])(.*?)\1[^>]*>/i.exec(html);
   if (bm) { try { base = new URL(bm[2], pageUrl).href; } catch (_e) { /* keep */ } html = html.replace(bm[0], ''); }
@@ -169,7 +179,7 @@ function rewriteHtml(html, token, c, host, pageUrl) {
   html = rewriteCss(html, map);
   html = html.replace(/\starget\s*=\s*(["']?)_(blank|new|top|parent)\1/gi, ' target="_self"');   // nothing opens a new tab
   html = html.replace(/\s(integrity|nonce)\s*=\s*(?:"[^"]*"|'[^']*')/gi, '');
-  const tag = shim(token, c, host);
+  const tag = shim(token, c, host, cookies);
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + tag) : tag + html;
 }
 
@@ -192,6 +202,20 @@ router.post(/^\/([a-f0-9]{32,64})\/__log$/, (req, res) => {
   if (now - e.t > 60000) { e.t = now; e.n = 0; }
   if (++e.n <= 15 && Buffer.isBuffer(req.body)) console.warn('[liveproxy] page ' + req.body.toString('utf8').slice(0, 300).replace(/[\r\n]+/g, ' '));
   logCount.set(k, e); if (logCount.size > 500) logCount.delete(logCount.keys().next().value);
+  res.status(204).end();
+});
+
+// Cookies the page sets with its own scripts (document.cookie). The sandboxed page cannot keep them, so they are saved in
+// the visitor's jar here and sent with the next request, like a normal browser would.
+router.post(/^\/([a-f0-9]{32,64})\/__cookie\/([^/]+)$/, async (req, res) => {
+  try {
+    const token = req.params[0], host = String(req.params[1]).toLowerCase();
+    const c = await config();
+    if (!c.enabled || !allowed(c, host) || !Buffer.isBuffer(req.body)) return res.status(204).end();
+    const line = req.body.toString('utf8').slice(0, 4096);
+    const entry = await loadJar(token);
+    if (storeCookies(entry, host, [line])) await saveJar(token, entry);
+  } catch (_e) { /* ignore */ }
   res.status(204).end();
 });
 
@@ -248,7 +272,7 @@ router.all(/^\/([a-f0-9]{32,64})\/([^/]+)(\/.*)?$/, async (req, res) => {
       let text;
       try { text = new TextDecoder(cs).decode(buf); } catch (_e) { text = buf.toString('utf8'); }
       res.set('Content-Type', type.split(';')[0] + '; charset=utf-8');
-      if (/html/i.test(type)) { res.set('Cache-Control', 'no-store'); return res.send(rewriteHtml(text.replace(/(<meta[^>]+charset\s*=\s*["']?)[\w-]+/i, '$1utf-8'), token, c, host, target)); }
+      if (/html/i.test(type)) { res.set('Cache-Control', 'no-store'); return res.send(rewriteHtml(text.replace(/(<meta[^>]+charset\s*=\s*["']?)[\w-]+/i, '$1utf-8'), token, c, host, target, cookieHeader(entry, host, true))); }
       res.set('Cache-Control', 'private, max-age=300');
       return res.send(rewriteCss(text, map));
     }

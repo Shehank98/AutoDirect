@@ -112,4 +112,4 @@ Sign-up sends a verification email.
 Admin > Site details > Live auction > "Keep the viewer's logins and links inside our page (proxy)". When on, the auction site is
 fetched by our server (`src/liveproxy.js`) and shown from `/live-proxy/<token>/<host>/...`. Its login cookies are kept in the
 `live_jar` table (one jar per visitor token), and its links and pop-ups open in the same frame. Only the auction site's own domain
-(from the Live auction link) and the hosts in `LIVE_PROXY_HOSTS` can be fetched. It is off by default.
+(jpcenter.ru, carvector.com, the domain of the Live auction link and any in `LIVE_PROXY_DOMAINS`) and the hosts in `LIVE_PROXY_HOSTS` can be fetched. It is off by default.
