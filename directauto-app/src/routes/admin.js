@@ -36,6 +36,7 @@ router.post('/email-test', async (req, res) => {
 });
 
 router.use('/backup', require('./backup'));
+router.get('/live-proxy-test', async (_req, res) => { try { res.json(await require('../liveproxy').probe()); } catch (e) { res.status(500).json({ error: 'Test failed.' }); } });
 
 // Add inventory countries from the vehicle form: { names: "India, Australia" } (comma or new line separated).
 router.post('/locations', async (req, res, next) => {

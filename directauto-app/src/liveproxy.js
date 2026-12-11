@@ -149,6 +149,9 @@ function shim(token, c, host) {
     'function mem(){var d={};return{getItem:function(k){return k in d?d[k]:null;},setItem:function(k,v){d[k]=String(v);},removeItem:function(k){delete d[k];},clear:function(){d={};},key:function(i){return Object.keys(d)[i]||null;},get length(){return Object.keys(d).length;}};}' +
     'try{window.localStorage;}catch(e){try{Object.defineProperty(window,"localStorage",{value:mem(),configurable:true});Object.defineProperty(window,"sessionStorage",{value:mem(),configurable:true});}catch(e2){}}' +
     'try{document.cookie;}catch(e){try{var cj={};Object.defineProperty(document,"cookie",{get:function(){return Object.keys(cj).map(function(k){return k+"="+cj[k];}).join("; ");},set:function(s){var p=String(s).split(";")[0],i=p.indexOf("=");if(i>0)cj[p.slice(0,i).trim()]=p.slice(i+1);},configurable:true});}catch(e2){}}' +
+    'function rep(m){try{navigator.sendBeacon(C.p+"__log",String(m).slice(0,300));}catch(e){}}' +
+    'window.addEventListener("error",function(e){rep("js error: "+e.message+" @ "+(e.filename||"").slice(-80));});' +
+    'window.addEventListener("unhandledrejection",function(e){rep("promise: "+(e.reason&&e.reason.message||e.reason));});' +
     '})();</script>';
 }
 function rewriteHtml(html, token, c, host, pageUrl) {
@@ -181,6 +184,16 @@ router.use((req, res, next) => {
   next();
 });
 router.use(express.raw({ type: () => true, limit: '5mb' }));
+
+// Errors reported by the proxied page itself, so a blank or stuck page can be diagnosed from the server log. No page content, no passwords.
+const logCount = new Map();
+router.post(/^\/([a-f0-9]{32,64})\/__log$/, (req, res) => {
+  const k = req.params[0], now = Date.now(), e = logCount.get(k) || { t: now, n: 0 };
+  if (now - e.t > 60000) { e.t = now; e.n = 0; }
+  if (++e.n <= 15 && Buffer.isBuffer(req.body)) console.warn('[liveproxy] page ' + req.body.toString('utf8').slice(0, 300).replace(/[\r\n]+/g, ' '));
+  logCount.set(k, e); if (logCount.size > 500) logCount.delete(logCount.keys().next().value);
+  res.status(204).end();
+});
 
 router.all(/^\/([a-f0-9]{32,64})\/([^/]+)(\/.*)?$/, async (req, res) => {
   const token = req.params[0], host = String(req.params[1]).toLowerCase(), rest = req.params[2] || '/';
@@ -215,6 +228,7 @@ router.all(/^\/([a-f0-9]{32,64})\/([^/]+)(\/.*)?$/, async (req, res) => {
     });
     if (storeCookies(entry, host, up.headers.getSetCookie ? up.headers.getSetCookie() : [])) await saveJar(token, entry);
 
+    if (up.status >= 400) console.warn('[liveproxy] upstream ' + up.status + ' ' + req.method + ' ' + host + rest.split('?')[0].slice(0, 120));
     const map = mapper(token, c, target);
     res.status(up.status);
     if (up.status >= 300 && up.status < 400 && up.headers.get('location')) {
@@ -241,13 +255,41 @@ router.all(/^\/([a-f0-9]{32,64})\/([^/]+)(\/.*)?$/, async (req, res) => {
     res.set('Cache-Control', up.headers.get('cache-control') && /no-store|private/i.test(up.headers.get('cache-control')) ? 'no-store' : 'private, max-age=300');
     return res.send(buf);
   } catch (e) {
+    console.warn('[liveproxy] failed ' + req.method + ' ' + host + rest.split('?')[0].slice(0, 120) + ' - ' + (e && e.message || e));
     return res.status(502).type('text').send('The auction site did not answer. Press Reload and try again.');
   }
 });
 router.use((_req, res) => res.status(404).type('text').send('Not found'));
+
+// Admin check: fetch the Live auction link from this server and say what came back (blocked? challenge page? fine?).
+async function probe() {
+  const c = await config();
+  const o = await settings.overrides();
+  const link = o.liveAuctionUrl || process.env.LIVE_AUCTION_URL || 'https://jpcenter.ru/on?classic';
+  const out = { link, enabled: c.enabled };
+  let u;
+  try { u = new URL(link); } catch (_e) { out.problem = 'The Live auction link is not a valid web address.'; return out; }
+  const ok = allowed(c, u.host);
+  if (!ok) { out.problem = 'This address is not allowed by the proxy.'; return out; }
+  const t0 = Date.now();
+  try {
+    const r = await fetch(link, { headers: { 'user-agent': UA, accept: 'text/html,*/*', 'accept-language': 'en' }, redirect: 'manual', signal: AbortSignal.timeout(20000) });
+    const body = Buffer.from(await r.arrayBuffer()).toString('utf8');
+    out.status = r.status; out.ms = Date.now() - t0; out.bytes = body.length;
+    out.contentType = r.headers.get('content-type') || '';
+    out.redirect = r.headers.get('location') || '';
+    out.cookies = (r.headers.getSetCookie ? r.headers.getSetCookie() : []).length;
+    out.frameBlock = r.headers.get('x-frame-options') || (/frame-ancestors/i.test(r.headers.get('content-security-policy') || '') ? 'CSP frame-ancestors' : '');
+    out.title = ((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(body) || [])[1] || '').trim().slice(0, 120);
+    out.blocked = /just a moment|checking your browser|attention required|cf-chl|captcha|ddos-guard|access denied|enable javascript and cookies/i.test(body.slice(0, 20000));
+    out.looksEmpty = body.length < 800;
+  } catch (e) { out.problem = 'Our server could not reach the site: ' + (e && e.cause && e.cause.code || e.message || e); }
+  return out;
+}
 
 // Forget logins that have not been used for 60 days.
 async function cleanup() { try { await db.query("DELETE FROM live_jar WHERE updated_at < now() - interval '60 days'"); } catch (_e) { /* ignore */ } }
 
 module.exports = router;
 module.exports.cleanup = cleanup;
+module.exports.probe = probe;

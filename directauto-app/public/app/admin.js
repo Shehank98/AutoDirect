@@ -583,6 +583,30 @@
 
   var SITE_KEYS = ["notifyCustomers", "seoTitle", "seoDescription", "phone", "email", "whatsapp", "address", "hours", "instagram", "whatsappMessage", "showWhatsapp", "liveAuctionUrl", "liveAuctionHint", "liveProxy", "liveCropTop", "liveCropBottom", "liveCropLeft", "liveCropRight", "topbarText", "footerText"];
   /* A picture of the live auction site with draggable edges: whatever is shaded is hidden from visitors. */
+  // Asks our server to open the Live auction link itself and shows what came back, so a stuck or blank proxy can be explained.
+  function LiveProxyTest() {
+    var s = useState(null), res = s[0], setRes = s[1];
+    var b = useState(false), busy = b[0], setBusy = b[1];
+    function run() {
+      setBusy(true); setRes(null);
+      api.get("/api/admin/live-proxy-test").then(function (r) { setRes(r); }).catch(function () { setRes({ problem: "The test could not run. Try again." }); }).then(function () { setBusy(false); });
+    }
+    var lines = [];
+    if (res) {
+      if (res.problem) lines.push(res.problem);
+      if (res.status != null) lines.push("Answer from the auction site: " + res.status + " in " + res.ms + " ms, " + res.bytes + " characters" + (res.title ? ", page title \u201c" + res.title + "\u201d" : "") + ".");
+      if (res.redirect) lines.push("It redirects to: " + res.redirect);
+      if (res.blocked) lines.push("The page looks like a bot check or a block page. The auction site is probably refusing our server, so the proxy cannot work with it.");
+      else if (res.looksEmpty) lines.push("The page is almost empty. It probably builds itself with JavaScript, which can leave the proxy stuck on a loading screen.");
+      if (res.frameBlock) lines.push("The site forbids being shown in a frame (" + res.frameBlock + "). The proxy removes this, so it should not matter.");
+      if (res.status != null && res.status < 400 && !res.blocked && !res.looksEmpty) lines.push("Our server can load the page normally. If the Live auction page still only shows a loading screen, the page's own scripts are failing under the proxy.");
+      if (res.enabled === false) lines.push("The proxy switch is currently off. Switch it on and save first.");
+    }
+    return h("div", { className: "ad-livetest" },
+      h(A.Button, { variant: "ghost", icon: "shield", onClick: run, loading: busy }, "Test the proxy"),
+      lines.length ? h("ul", { className: "ad-small ad-muted" }, lines.map(function (t, i) { return h("li", { key: i }, t); })) : null);
+  }
+
   function LiveCropEditor(p) {
     var f = p.f, url = f.liveAuctionUrl || A.site.liveAuctionUrl || "https://jpcenter.ru/on?classic";
     var W = 1200, H = 720;                                          // the preview is drawn at this size, then scaled to fit
@@ -651,6 +675,7 @@
           h(A.Switch, { label: "Keep the viewer's logins and links inside our page (proxy)", checked: f.liveProxy === true, onChange: tog("liveProxy") }),
           h("p", { className: "ad-small ad-muted" }, "Switch on if members cannot sign in, or if links and pop-ups in the viewer do nothing. Logins then live on our server, so each visitor stays signed in. Switch off to go back to the plain viewer."),
           h(A.TextField, { label: "Notice above the viewer", optional: true, value: f.liveAuctionHint, onChange: set("liveAuctionHint"), hint: "A short message such as login details or opening times." }),
+          h(LiveProxyTest, null),
           h(LiveCropEditor, { f: f, set: set })),
         h(Card, { title: "Google and link previews", text: "How the home page appears in Google results and when the link is shared on WhatsApp or Facebook." },
           h(A.TextField, { label: "Home page title", value: f.seoTitle, onChange: set("seoTitle"), placeholder: "Japanese auction car imports for Sri Lanka" }),
