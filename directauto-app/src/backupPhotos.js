@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const dns = require('dns').promises;
 const net = require('net');
-const archiver = require('archiver');
+const { ZipArchive } = require('archiver');   // archiver 8 is an ES module; Node 22.12+ can require() it
 const yauzl = require('yauzl');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -113,7 +113,7 @@ function fileNameFor(n, photo) {
 
 // Streams a backup ZIP into `out`. With maxBytes, gives up (error.tooBig) when the photos would not fit.
 async function writeZip(out, data, { maxBytes } = {}) {
-  const archive = archiver('zip', { zlib: { level: 6 } });
+  const archive = new ZipArchive({ zlib: { level: 6 } });
   const finished = new Promise((resolve, reject) => {
     out.on('finish', resolve); out.on('close', resolve); out.on('error', reject); archive.on('error', reject);
   });

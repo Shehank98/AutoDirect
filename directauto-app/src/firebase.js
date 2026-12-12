@@ -5,14 +5,17 @@
 // configured yet, auth-protected routes return 503 but the public buyer-facing site still
 // works. Configure it by setting FIREBASE_SERVICE_ACCOUNT (the full service-account JSON as
 // a single-line string) and FIREBASE_STORAGE_BUCKET in the Railway variables.
-let admin = null;
+let admin = null;     // { app, auth(), storage() } once initialised
 let initError = null;
 
+// firebase-admin 14 has only the modular API (firebase-admin/app, /auth, /storage), so the pieces are
+// loaded separately and wrapped in one small object the rest of this file uses.
 function init() {
   if (admin || initError) return admin;
   try {
-    const sdk = require('firebase-admin');
-    if (!sdk.apps.length) {
+    const { initializeApp, getApps, cert } = require('firebase-admin/app');
+    let app = getApps()[0];
+    if (!app) {
       const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
       if (!raw) {
         initError = new Error('FIREBASE_SERVICE_ACCOUNT is not set');
@@ -20,13 +23,15 @@ function init() {
         return null;
       }
       const serviceAccount = JSON.parse(raw);
-      sdk.initializeApp({
-        credential: sdk.credential.cert(serviceAccount),
+      app = initializeApp({
+        credential: cert(serviceAccount),
         storageBucket: process.env.FIREBASE_STORAGE_BUCKET || undefined,
       });
       console.log('[firebase] initialised for project:', serviceAccount.project_id);
     }
-    admin = sdk;
+    const { getAuth } = require('firebase-admin/auth');
+    const { getStorage } = require('firebase-admin/storage');
+    admin = { app, auth: () => getAuth(app), storage: () => getStorage(app) };
   } catch (err) {
     initError = err;
     console.error('[firebase] initialisation failed:', err.message);
