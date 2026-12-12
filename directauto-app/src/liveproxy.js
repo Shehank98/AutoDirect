@@ -183,7 +183,6 @@ function shim(token, c, host, cookies) {
     'try{window.open=function(u){if(u)location.href=map(u);return null;};}catch(e){}' +
     'try{var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){var l=String(n).toLowerCase();if(l==="href"||l==="src"||l==="action")v=map(v);if(l==="target"&&/^_(blank|new|top|parent)$/i.test(v))v="_self";return sa.call(this,n,v);};}catch(e){}' +
     'document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a)return;var h=a.getAttribute("href");var m=map(h);if(m!==h)a.setAttribute("href",m);if(a.target&&a.target!=="_self")a.target="_self";},true);' +
-    'document.addEventListener("submit",function(e){var f=e.target;if(!f||!f.getAttribute)return;var ac=f.getAttribute("action");if(ac!=null){var m=map(ac);if(m!==ac)f.setAttribute("action",m);}f.target="_self";},true);' +
     'function mem(){var d={};return{getItem:function(k){return k in d?d[k]:null;},setItem:function(k,v){d[k]=String(v);},removeItem:function(k){delete d[k];},clear:function(){d={};},key:function(i){return Object.keys(d)[i]||null;},get length(){return Object.keys(d).length;}};}' +
     'try{window.localStorage;}catch(e){try{Object.defineProperty(window,"localStorage",{value:mem(),configurable:true});Object.defineProperty(window,"sessionStorage",{value:mem(),configurable:true});}catch(e2){}}' +
     'if(true){try{var cj={};String(C.k).split("; ").forEach(function(p){var i=p.indexOf("=");if(i>0)cj[p.slice(0,i)]=p.slice(i+1);});' +
@@ -197,6 +196,39 @@ function shim(token, c, host, cookies) {
     'window.addEventListener("unhandledrejection",function(e){rep("promise: "+(e.reason&&e.reason.message||e.reason));});' +
     '})();</script>';
 }
+// Runs in every proxied page after the shim.
+// 1) Form posts: actions go through the proxy, and posts aimed at a window that does not exist stay in this frame.
+// 2) Frame bridge. On the main address every proxied page is its own locked (opaque) origin, so a hidden results
+//    frame cannot call into the page that asked for it (the auction's filters do `parent.ajx.dataReady(...)`).
+//    `parent` is a replaceable property, so in such a frame it is swapped for a stand-in that turns
+//    `parent.a.b(args)` into a postMessage; the parent page checks the message came from one of its own frames and
+//    makes the same call. With a separate proxy address (LIVE_PROXY_ORIGIN) frames can already reach each other,
+//    and the bridge stays off.
+const FRAME_BRIDGE = String.raw`<script>(function(){
+var P=__P__,H=__H__;
+function map(u){try{if(u==null)return u;var s=String(u);if(!s||s.charAt(0)==="#"||/^(javascript|data|mailto|tel|blob|about):/i.test(s))return u;if(s.indexOf(P)===0)return u;if(s.charAt(0)==="/"&&s.charAt(1)!=="/")return P+H+s;var a=new URL(s,document.baseURI);if(a.origin===location.origin&&a.pathname.indexOf(P)!==0)return P+H+a.pathname+a.search+a.hash;return a.href;}catch(e){return u;}}
+function frameNamed(n){if(!n)return false;if(/^_(self|parent|top)$/i.test(n))return n.toLowerCase()==="_self";try{for(var i=0;i<window.frames.length;i++){var el=document.getElementsByTagName("iframe")[i];if(el&&(el.name===n||el.id===n))return true;}}catch(e){}return !!(document.getElementsByName(n)[0]&&document.getElementsByName(n)[0].tagName==="IFRAME");}
+function fixForm(f){var ac=f.getAttribute("action");if(ac!=null){var m=map(ac);if(m!==ac)f.setAttribute("action",m);}var t=f.getAttribute("target");if(t&&!frameNamed(t))f.setAttribute("target","_self");}
+document.addEventListener("submit",function(e){if(e.target&&e.target.getAttribute)fixForm(e.target);},true);
+try{var sub=HTMLFormElement.prototype.submit;HTMLFormElement.prototype.submit=function(){fixForm(this);return sub.call(this);};}catch(e){}
+var BAD={constructor:1,prototype:1,__proto__:1,eval:1,Function:1,location:1,document:1};
+function okPath(p){if(!Array.isArray(p)||!p.length||p.length>6)return false;for(var i=0;i<p.length;i++){if(typeof p[i]!=="string"||!/^[A-Za-z_$][\w$]*$/.test(p[i])||BAD[p[i]])return false;}return true;}
+// Parent side: run calls that arrive from one of this page's own frames.
+window.addEventListener("message",function(e){var d=e.data;if(!d||d.__daBridge!==1||!okPath(d.path))return;
+  var mine=false;for(var i=0;i<window.frames.length;i++){if(window.frames[i]===e.source){mine=true;break;}}if(!mine)return;
+  try{var o=window;for(var k=0;k<d.path.length-1;k++)o=o[d.path[k]];var fn=o[d.path[d.path.length-1]];if(typeof fn==="function")fn.apply(o,Array.isArray(d.args)?d.args:[]);}catch(err){}
+});
+// Child side: only when the parent is out of reach because of the sandbox.
+if(window.parent&&window.parent!==window){var real=window.parent,locked=false;try{void real.document;}catch(e){locked=true;}
+  if(locked&&typeof Proxy==="function"){
+    var stub=function(path){return new Proxy(function(){},{
+      get:function(t,k){if(typeof k!=="string")return undefined;if(path.length===0&&(k==="postMessage"||k==="frames"||k==="length"||k==="closed"||k==="window"||k==="self"))return k==="postMessage"?function(){return real.postMessage.apply(real,arguments);}:real[k];return stub(path.concat(k));},
+      apply:function(t,th,args){var a;try{a=JSON.parse(JSON.stringify(args));}catch(e){a=[];}try{real.postMessage({__daBridge:1,path:path,args:a},"*");}catch(e){}return undefined;}
+    });};
+    try{window.parent=stub([]);}catch(e){}
+  }
+}
+})();</script>`;
 function rewriteHtml(html, token, c, host, pageUrl, cookies) {
   let base = pageUrl;
   const bm = /<base\b[^>]*\bhref\s*=\s*(["'])(.*?)\1[^>]*>/i.exec(html);
@@ -213,7 +245,7 @@ function rewriteHtml(html, token, c, host, pageUrl, cookies) {
   }
   out.push(rewriteMarkup(html.slice(last), map));
   html = out.join('');
-  const tag = shim(token, c, host, cookies);
+  const tag = shim(token, c, host, cookies) + FRAME_BRIDGE.replace('__P__', JSON.stringify(PREFIX + token + '/')).replace('__H__', JSON.stringify(host).replace(/</g, '\\u003c'));
   const head = /<head(\s[^>]*)?>/i;
   return head.test(html) ? html.replace(head, (x) => x + tag) : tag + html;
 }
