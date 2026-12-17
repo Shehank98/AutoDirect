@@ -1102,16 +1102,28 @@
     if (viaProxy) {
       try {
         var pu = new URL(p.url), tok = "";
+        // The same token on every redraw: stored in the browser when allowed, and always kept in memory too, so a
+        // browser that blocks site storage does not get a new token (and a reloading viewer) on each redraw.
         try { tok = localStorage.getItem("da_live_token") || ""; } catch (e) { tok = ""; }
+        if (!/^[a-f0-9]{32}$/.test(tok)) tok = window.__daLiveTok || "";
         if (!/^[a-f0-9]{32}$/.test(tok)) {
           var bytes = new Uint8Array(16); (window.crypto || window.msCrypto).getRandomValues(bytes);
           tok = Array.prototype.map.call(bytes, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
-          try { localStorage.setItem("da_live_token", tok); } catch (e) { /* private window: a new login each visit */ }
+          try { localStorage.setItem("da_live_token", tok); } catch (e) { /* storage blocked: memory only, a new login each visit */ }
         }
+        window.__daLiveTok = tok;
         var po = /^https?:\/\/[a-z0-9.:-]+$/i.test(SITE.liveProxyOrigin || "") && SITE.liveProxyOrigin !== location.origin ? SITE.liveProxyOrigin : "";
         ownOrigin = !!po;
         url = po + "/live-proxy/" + tok + "/" + pu.host + pu.pathname + pu.search;
       } catch (e) { viaProxy = false; }
+    }
+    // Forget the saved auction-site session (server jar and this browser's token), then load the viewer again.
+    function freshSession() {
+      var old = "";
+      old = window.__daLiveTok || ""; window.__daLiveTok = "";
+      try { old = localStorage.getItem("da_live_token") || old; localStorage.removeItem("da_live_token"); } catch (e) { /* storage blocked */ }
+      var done = function () { setTick(tick + 1); };
+      if (/^[a-f0-9]{32}$/.test(old) && window.fetch) fetch("/live-proxy/" + old + "/__reset", { method: "POST" }).then(done, done); else done();
     }
     // How much of the other site's top (menu, contact bar, red notice) and bottom (footer) to keep out of sight. Editable in Admin > Site details.
     function crop(key) { var n = parseInt(SITE[key], 10); return isFinite(n) && n >= 0 && n <= 1200 ? n + "px" : undefined; }
@@ -1121,7 +1133,9 @@
     return h("div", { className: "ad-live" },
       h("div", { className: "ad-live__bar" },
         h("span", { className: "ad-live__src" }, h("span", { className: "ad-pulse", "aria-hidden": true }), "Live Japan auctions"),
-        h("button", { type: "button", className: "ad-link ad-small", onClick: function () { setTick(tick + 1); } }, "Reload")),
+        h("span", { className: "ad-row" },
+          viaProxy ? h("button", { type: "button", className: "ad-link ad-small", title: "Signs you out of the auction site in this viewer and starts again", onClick: freshSession }, "Start a fresh session") : null,
+          h("button", { type: "button", className: "ad-link ad-small", onClick: function () { setTick(tick + 1); } }, "Reload"))),
       p.hint ? h("p", { className: "ad-live__hint" }, h(Icon, { name: "info", size: 16 }), p.hint) : null,
       h("div", { className: "ad-live__frame", style: { "--live-top": crop("liveCropTop"), "--live-bottom": crop("liveCropBottom"), "--live-left": crop("liveCropLeft"), "--live-right": crop("liveCropRight") } },
         loading ? h("div", { className: "ad-live__loading", role: "status" }, h("span", { className: "ad-spinner", "aria-hidden": true }), "Loading the auction viewer…") : null,

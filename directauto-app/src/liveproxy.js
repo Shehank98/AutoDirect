@@ -199,7 +199,7 @@ function shim(token, c, host, cookies) {
     'Object.defineProperty(document,"cookie",{get:function(){return Object.keys(cj).map(function(k){return k+"="+cj[k];}).join("; ");},' +
     'set:function(s){s=String(s);var p=s.split(";")[0],i=p.indexOf("=");if(i<1)return;var k=p.slice(0,i).trim(),v=p.slice(i+1);' +
     'if(/max-age=(0|-)|expires=[^;]*19[0-6]\\d|expires=thu, 01 jan 1970/i.test(s))delete cj[k];else cj[k]=v;' +
-    'try{var x=new XMLHttpRequest();x.open("POST",C.p+"__cookie/"+C.h,false);x.setRequestHeader("Content-Type","text/plain");x.send(s);}catch(e3){}},configurable:true});}catch(e2){}' +
+    'try{if(!(navigator.sendBeacon&&navigator.sendBeacon(C.p+"__cookie/"+C.h,new Blob([s],{type:"text/plain"})))){var x=new XMLHttpRequest();x.open("POST",C.p+"__cookie/"+C.h,true);x.setRequestHeader("Content-Type","text/plain");x.send(s);}}catch(e3){}},configurable:true});}catch(e2){}' +
     'try{Object.defineProperty(navigator,"cookieEnabled",{get:function(){return true;},configurable:true});}catch(e4){}}' +
     'function rep(m){try{navigator.sendBeacon(C.p+"__log",String(m).slice(0,300));}catch(e){}}' +
     'window.addEventListener("error",function(e){rep("js error: "+e.message+" @ "+(e.filename||"").slice(-80));});' +
@@ -358,6 +358,14 @@ router.post(/^\/([a-f0-9]{32,64})\/__log$/, (req, res) => {
   res.status(204).end();
 });
 
+// "Start a fresh session": forget this visitor's saved auction-site cookies (signs them out of the viewer).
+router.post(/^\/([a-f0-9]{32,64})\/__reset$/, async (req, res) => {
+  const token = req.params[0];
+  jars.delete(token);
+  try { await db.query('DELETE FROM live_jar WHERE token = $1', [token]); } catch (_e) { /* ignore */ }
+  res.status(204).end();
+});
+
 // Cookies the page sets with its own scripts (document.cookie). The sandboxed page cannot keep them, so they are saved in
 // the visitor's jar here and sent with the next request, like a normal browser would.
 router.post(/^\/([a-f0-9]{32,64})\/__cookie\/([^/]+)$/, async (req, res) => {
@@ -429,7 +437,12 @@ router.all(/^\/([a-f0-9]{32,64})\/([^/]+)(\/.*)?$/, async (req, res) => {
     if (len > MAX_BODY) return res.status(502).type('text').send('Too large');
     const buf = Buffer.from(await up.arrayBuffer());
     if (buf.length > MAX_BODY) return res.status(502).type('text').send('Too large');
+    // Shared only when it is really a static file: no cookies set, not marked private, and served as a plain file
+    // (ETag or Last-Modified). Scripts that the auction site builds per visitor have none of those and stay private.
+    const upCc = up.headers.get('cache-control') || '';
     const shareable = cacheKey && up.status === 200 && !(up.headers.getSetCookie ? up.headers.getSetCookie() : []).length
+      && !/private|no-store|no-cache/i.test(upCc) && !/cookie|\*/i.test(up.headers.get('vary') || '')
+      && !!(up.headers.get('etag') || up.headers.get('last-modified'))
       && /^(image\/|font\/|text\/css|application\/(javascript|x-javascript|font|vnd\.ms-fontobject|octet-stream)|text\/javascript)/i.test(type);
     if (/text\/(html|css)/i.test(type)) {
       const cs = (/charset\s*=\s*["']?([\w-]+)/i.exec(type) || [])[1] || (/<meta[^>]+charset\s*=\s*["']?([\w-]+)/i.exec(buf.slice(0, 2048).toString('latin1')) || [])[1] || 'utf-8';
