@@ -674,6 +674,23 @@
       lines.length ? h("ul", { className: "ad-small ad-muted" }, lines.map(function (t, i) { return h("li", { key: i }, t); })) : null);
   }
 
+  // The last problems the viewer reported (newest first), so a stuck Live auction can be explained here.
+  function LiveProxyEvents() {
+    var d = useLoad("/api/admin/live-proxy-events");
+    var KIND = { page: "Page error", upstream: "Auction site refused", failed: "Could not reach", bridge: "Frame bridge" };
+    var rows = (d.data || []).slice(0, 30);
+    return h("div", { className: "ad-livetest" },
+      h("div", { className: "ad-row ad-row--between" },
+        h("b", null, "Recent viewer problems"),
+        h(A.Button, { variant: "ghost", size: "s", icon: "shield", onClick: d.reload }, "Refresh")),
+      d.error ? h(Err, { text: d.error }) : !d.data ? h("p", { className: "ad-small ad-muted" }, "Loading…")
+        : !rows.length ? h("p", { className: "ad-small ad-muted" }, "Nothing reported since the server last started. Use the Live auction page (try a filter), then press Refresh.")
+        : h("ul", { className: "ad-small ad-muted" }, rows.map(function (r, i) {
+          var kind = /^bridge:/.test(r.text) ? "bridge" : r.kind;
+          return h("li", { key: i }, new Date(r.at).toLocaleTimeString() + " \u00b7 " + (KIND[kind] || kind) + ": " + r.text.replace(/^bridge:\s*/, "").replace(/[a-f0-9]{32,64}/g, "\u2026"));
+        })));
+  }
+
   function LiveCropEditor(p) {
     var f = p.f, url = f.liveAuctionUrl || A.site.liveAuctionUrl || "https://jpcenter.ru/on?classic";
     var W = 1200, H = 720;                                          // the preview is drawn at this size, then scaled to fit
@@ -743,6 +760,7 @@
           h("p", { className: "ad-small ad-muted" }, "Switch on if members cannot sign in, or if links and pop-ups in the viewer do nothing. Logins then live on our server, so each visitor stays signed in. Switch off to go back to the plain viewer."),
           h(A.TextField, { label: "Notice above the viewer", optional: true, value: f.liveAuctionHint, onChange: set("liveAuctionHint"), hint: "A short message such as login details or opening times." }),
           h(LiveProxyTest, null),
+          h(LiveProxyEvents, null),
           h(LiveCropEditor, { f: f, set: set })),
         h(Card, { title: "Google and link previews", text: "How the home page appears in Google results and when the link is shared on WhatsApp or Facebook." },
           h(A.TextField, { label: "Home page title", value: f.seoTitle, onChange: set("seoTitle"), placeholder: "Japanese auction car imports for Sri Lanka" }),

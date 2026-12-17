@@ -22,6 +22,16 @@ const settings = require('./settings');
 
 const router = express.Router();
 
+// The last problems seen in the viewer (page script errors, failed fetches, bridge failures), shown in
+// Admin > Site details > Live auction so a stuck viewer can be explained without the browser console.
+const events = [];
+function note(kind, text) {
+  const line = String(text || '').replace(/[\r\n]+/g, ' ').slice(0, 300);
+  console.warn('[liveproxy] ' + kind + ' ' + line);
+  events.push({ at: new Date().toISOString(), kind, text: line });
+  if (events.length > 100) events.shift();
+}
+
 // Optional second web address for the proxy (LIVE_PROXY_ORIGIN, e.g. https://live.example.com) pointing at this same
 // server. On its own address the auction pages can share one origin, so their frames can talk to each other, while
 // they still cannot reach this site's storage or sign-in, which live on the main address.
@@ -206,6 +216,7 @@ function shim(token, c, host, cookies) {
 //    and the bridge stays off.
 const FRAME_BRIDGE = String.raw`<script>(function(){
 var P=__P__,H=__H__;
+function rep(m){try{navigator.sendBeacon(P+"__log",String(m).slice(0,300));}catch(e){}}
 function map(u){try{if(u==null)return u;var s=String(u);if(!s||s.charAt(0)==="#"||/^(javascript|data|mailto|tel|blob|about):/i.test(s))return u;if(s.indexOf(P)===0)return u;if(s.charAt(0)==="/"&&s.charAt(1)!=="/")return P+H+s;var a=new URL(s,document.baseURI);if(a.origin===location.origin&&a.pathname.indexOf(P)!==0)return P+H+a.pathname+a.search+a.hash;return a.href;}catch(e){return u;}}
 function frameNamed(n){if(!n)return false;if(/^_(self|parent|top)$/i.test(n))return n.toLowerCase()==="_self";try{for(var i=0;i<window.frames.length;i++){var el=document.getElementsByTagName("iframe")[i];if(el&&(el.name===n||el.id===n))return true;}}catch(e){}return !!(document.getElementsByName(n)[0]&&document.getElementsByName(n)[0].tagName==="IFRAME");}
 function fixForm(f){var ac=f.getAttribute("action");if(ac!=null){var m=map(ac);if(m!==ac)f.setAttribute("action",m);}var t=f.getAttribute("target");if(t&&!frameNamed(t))f.setAttribute("target","_self");}
@@ -216,7 +227,7 @@ function okPath(p){if(!Array.isArray(p)||!p.length||p.length>6)return false;for(
 // Parent side: run calls that arrive from one of this page's own frames.
 window.addEventListener("message",function(e){var d=e.data;if(!d||d.__daBridge!==1||!okPath(d.path))return;
   var mine=false;for(var i=0;i<window.frames.length;i++){if(window.frames[i]===e.source){mine=true;break;}}if(!mine)return;
-  try{var o=window;for(var k=0;k<d.path.length-1;k++)o=o[d.path[k]];var fn=o[d.path[d.path.length-1]];if(typeof fn==="function")fn.apply(o,Array.isArray(d.args)?d.args:[]);}catch(err){}
+  try{var o=window;for(var k=0;k<d.path.length-1;k++)o=o[d.path[k]];var fn=o[d.path[d.path.length-1]];if(typeof fn==="function")fn.apply(o,Array.isArray(d.args)?d.args:[]);else rep("bridge: "+d.path.join(".")+" is not a function on "+location.pathname.split("/").slice(3).join("/"));}catch(err){var m=String(err&&err.message||err);if(!/unknown pending id/i.test(m))rep("bridge: "+d.path.join(".")+" failed: "+m);}
 });
 // Child side: only when the parent is out of reach because of the sandbox.
 if(window.parent&&window.parent!==window){var real=window.parent,locked=false;try{void real.document;}catch(e){locked=true;}
@@ -226,6 +237,7 @@ if(window.parent&&window.parent!==window){var real=window.parent,locked=false;tr
       apply:function(t,th,args){var a;try{a=JSON.parse(JSON.stringify(args));}catch(e){a=[];}try{real.postMessage({__daBridge:1,path:path,args:a},"*");}catch(e){}return undefined;}
     });};
     try{window.parent=stub([]);}catch(e){}
+    if(window.parent===real)rep("bridge: could not replace parent in "+location.pathname.split("/").slice(3).join("/"));
   }
 }
 })();</script>`;
@@ -323,7 +335,7 @@ const logCount = new Map();
 router.post(/^\/([a-f0-9]{32,64})\/__log$/, (req, res) => {
   const k = req.params[0], now = Date.now(), e = logCount.get(k) || { t: now, n: 0 };
   if (now - e.t > 60000) { e.t = now; e.n = 0; }
-  if (++e.n <= 15 && Buffer.isBuffer(req.body)) console.warn('[liveproxy] page ' + req.body.toString('utf8').slice(0, 300).replace(/[\r\n]+/g, ' '));
+  if (++e.n <= 15 && Buffer.isBuffer(req.body)) note('page', req.body.toString('utf8'));
   logCount.set(k, e); if (logCount.size > 500) logCount.delete(logCount.keys().next().value);
   res.status(204).end();
 });
@@ -384,7 +396,7 @@ router.all(/^\/([a-f0-9]{32,64})\/([^/]+)(\/.*)?$/, async (req, res) => {
     });
     if (storeCookies(entry, host, up.headers.getSetCookie ? up.headers.getSetCookie() : [])) await saveJar(token, entry);
 
-    if (up.status >= 400) console.warn('[liveproxy] upstream ' + up.status + ' ' + req.method + ' ' + host + rest.split('?')[0].slice(0, 120));
+    if (up.status >= 400) note('upstream', up.status + ' ' + req.method + ' ' + host + rest.split('?')[0].slice(0, 120));
     const map = mapper(token, c, target);
     res.status(up.status);
     if (up.status >= 300 && up.status < 400 && up.headers.get('location')) {
@@ -415,7 +427,7 @@ router.all(/^\/([a-f0-9]{32,64})\/([^/]+)(\/.*)?$/, async (req, res) => {
     res.set('Cache-Control', up.headers.get('cache-control') && /no-store|private/i.test(up.headers.get('cache-control')) ? 'no-store' : 'private, max-age=300');
     return res.send(buf);
   } catch (e) {
-    console.warn('[liveproxy] failed ' + req.method + ' ' + host + rest.split('?')[0].slice(0, 120) + ' - ' + (e && e.message || e));
+    note('failed', req.method + ' ' + host + rest.split('?')[0].slice(0, 120) + ' - ' + (e && e.message || e));
     return res.status(502).type('text').send('The auction site did not answer. Press Reload and try again.');
   }
 });
@@ -453,4 +465,5 @@ async function cleanup() { try { await db.query("DELETE FROM live_jar WHERE upda
 module.exports = router;
 module.exports.cleanup = cleanup;
 module.exports.probe = probe;
+module.exports.events = () => events.slice().reverse();
 module.exports.hostGuard = hostGuard;

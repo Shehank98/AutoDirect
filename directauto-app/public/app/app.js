@@ -326,6 +326,13 @@
     }, []);
     if (!DC) return h(Loading, null);
     if (!cfg) return h(Loading, { text: "Loading the latest rates…" });
+    // Thousands separators while typing: "2750000" shows as "2,750,000" (the calculation ignores the commas).
+    function commas(v) {
+      var t = String(v).replace(/[^0-9.]/g, ""), dot = t.indexOf(".");
+      var whole = dot >= 0 ? t.slice(0, dot) : t, frac = dot >= 0 ? "." + t.slice(dot + 1).replace(/\./g, "").slice(0, 2) : "";
+      whole = whole.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      return whole + frac;
+    }
     function set(k) { return function (e) { var o = Object.assign({}, f); o[k] = e && e.target ? e.target.value : e; if (k === "currency") { o.rate = ""; o.rateMode = "today"; }
       if (k === "type") { var nt = cfg.types.filter(function (t) { return t.id === o.type; })[0], ot = cfg.types.filter(function (t) { return t.id === f.type; })[0]; if (nt && ot && nt.unit !== ot.unit) o.size = ""; }
       setF(o); }; }
@@ -353,7 +360,7 @@
                 h("button", { type: "button", role: "radio", "aria-checked": f.rateMode !== "own", className: f.rateMode !== "own" ? "is-on" : "", onClick: function () { set("rateMode")("today"); } }, "Today: Rs " + today + " per " + f.currency),
                 h("button", { type: "button", role: "radio", "aria-checked": f.rateMode === "own", className: f.rateMode === "own" ? "is-on" : "", onClick: function () { setF(Object.assign({}, f, { rateMode: "own", rate: f.rate || String(today) })); } }, "Enter my own")),
               f.rateMode === "own" ? h(A.TextField, { label: "Rs for 1 " + f.currency, inputMode: "decimal", value: f.rate, onChange: set("rate"), hint: "For example your bank's TT selling rate." }) : null),
-            h(A.TextField, { label: "CIF value (" + f.currency + ")", inputMode: "decimal", value: f.price, onChange: set("price"), hint: "Car price with shipping and insurance to Colombo.", placeholder: f.currency === "JPY" ? "e.g. 2,750,000" : f.currency === "USD" ? "e.g. 18,500" : "e.g. 5,600,000" }),
+            h(A.TextField, { label: "CIF value (" + f.currency + ")", inputMode: "decimal", value: f.price, onChange: function (e) { setF(Object.assign({}, f, { price: commas(e.target.value) })); }, hint: "Car price with shipping and insurance to Colombo.", placeholder: f.currency === "JPY" ? "e.g. 2,750,000" : f.currency === "USD" ? "e.g. 18,500" : "e.g. 5,600,000" }),
             h("div", { className: ageMatters ? "ad-fgrid" : "" },
               h(A.TextField, { label: type.unit === "kW" ? "Motor power (kW)" : "Engine capacity (cc)", inputMode: "numeric", value: f.size, onChange: set("size"), placeholder: type.unit === "kW" ? "e.g. 80" : "e.g. 1496" }),
               ageMatters ? h(A.SelectField, { label: "Age when shipped", value: String(f.age), onChange: set("age"), options: DC.AGES.map(function (x, i) { return { value: String(i), label: x.label }; }) }) : null),
