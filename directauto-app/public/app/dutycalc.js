@@ -32,6 +32,7 @@
     vatRate: 18,          // % of the VAT base
     ssclRate: 2.5,        // % of the VAT base
     vatUplift: 10,        // VAT base starts from CIF plus this %
+    ssclInVatBase: false, // some calculators also add SSCL to the VAT base; off matches the published worked examples
     vel: 15000,           // Vehicle Entitlement Levy (LKR)
     customsFees: 4000,    // COM / EXM / SEL fixed charges (LKR)
     fx: { JPY: 2.05, USD: 300 },        // LKR for 1 unit; visitors can change it on the page
@@ -39,6 +40,7 @@
     bankPct: 1,           // LC and bank charges, % of CIF (optional extra)
     clearing: 75000,      // clearing agent (optional extra, LKR)
     serviceFee: 0,        // our own fee (optional extra, LKR)
+    showExtras: false,    // add bank, clearing and service fee lines to the visitor's total
     types: [
       { id: "petrol", label: "Petrol", unit: "cc", luxThreshold: 5000000, luxRate: 100, bands: [
         { to: 1000, rates: same(2450), min: 1992000 }, { to: 1299, rates: same(3850) }, { to: 1499, rates: same(4450) },
@@ -80,11 +82,13 @@
       note: String(c.note == null ? d.note : c.note).slice(0, 400),
       cidRate: pct(c.cidRate, d.cidRate), surchargeRate: pct(c.surchargeRate, d.surchargeRate),
       surchargeOn: c.surchargeOn == null ? d.surchargeOn : c.surchargeOn === true || c.surchargeOn === "true",
+      ssclInVatBase: c.ssclInVatBase === true || c.ssclInVatBase === "true",
       vatRate: pct(c.vatRate, d.vatRate), ssclRate: pct(c.ssclRate, d.ssclRate), vatUplift: pct(c.vatUplift, d.vatUplift),
       vel: money(c.vel, d.vel), customsFees: money(c.customsFees, d.customsFees),
       fx: { JPY: Math.max(num(c.fx && c.fx.JPY, d.fx.JPY), 0), USD: Math.max(num(c.fx && c.fx.USD, d.fx.USD), 0) },
       freightJPY: money(c.freightJPY, d.freightJPY), bankPct: pct(c.bankPct, d.bankPct),
       clearing: money(c.clearing, d.clearing), serviceFee: money(c.serviceFee, d.serviceFee),
+      showExtras: c.showExtras === true || c.showExtras === "true",
       types: []
     };
     var types = Array.isArray(c.types) && c.types.length ? c.types : d.types;
@@ -138,7 +142,7 @@
     var sur = c.surchargeOn ? cid * c.surchargeRate / 100 : 0;
     var lux = cif > t.luxThreshold ? (cif - t.luxThreshold) * t.luxRate / 100 : 0;
     var base = cif * (1 + c.vatUplift / 100) + cid + sur + excise;
-    var vat = base * c.vatRate / 100, sscl = base * c.ssclRate / 100;
+    var sscl = base * c.ssclRate / 100, vat = (base + (c.ssclInVatBase ? sscl : 0)) * c.vatRate / 100;
     var fees = c.vel + c.customsFees;
     var gov = cid + sur + excise + lux + vat + sscl + fees;
 
@@ -152,7 +156,7 @@
       { key: "sur", label: "Customs duty surcharge", amount: r(sur), note: c.surchargeOn ? c.surchargeRate + "% of the customs duty" : "Not charged at the moment" },
       { key: "xid", label: "Excise duty", amount: r(excise), note: size.toLocaleString("en-US") + " " + t.unit + " × Rs " + perText },
       { key: "lux", label: "Luxury tax", amount: r(lux), note: lux ? t.luxRate + "% of the CIF above Rs " + t.luxThreshold.toLocaleString("en-US") : "CIF is under Rs " + t.luxThreshold.toLocaleString("en-US") },
-      { key: "vat", label: "VAT", amount: r(vat), note: c.vatRate + "% of (CIF + " + c.vatUplift + "%) + customs duty + excise" },
+      { key: "vat", label: "VAT", amount: r(vat), note: c.vatRate + "% of (CIF + " + c.vatUplift + "%) + customs duty + excise" + (c.ssclInVatBase ? " + SSCL" : "") },
       { key: "sscl", label: "SSCL", amount: r(sscl), note: c.ssclRate + "% on the same base as VAT" },
       { key: "fees", label: "Entitlement levy and customs fees", amount: r(fees), note: "Fixed charges" }
     ];
