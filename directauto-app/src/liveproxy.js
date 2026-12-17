@@ -265,6 +265,27 @@ function rewriteMarkup(html, map) {
   return html;
 }
 
+// ---------- shared cache for the auction site's static files ----------
+// Images, fonts, scripts and stylesheets are the same for every visitor, so a copy is kept for a few hours
+// instead of fetching ~40 files from Japan on every page view. Pages and data (HTML, search results) are never cached.
+const STATIC_RE = /\.(png|jpe?g|gif|svg|webp|ico|bmp|cur|woff2?|ttf|otf|eot|css|js)$/i;
+const CACHE_TTL = 6 * 60 * 60 * 1000, CACHE_MAX = 60 * 1024 * 1024, CACHE_ITEM = 3 * 1024 * 1024;
+const fileCache = new Map();   // key -> { type, buf, at }
+let cacheBytes = 0;
+function cacheGet(key) {
+  const e = fileCache.get(key);
+  if (!e) return null;
+  if (Date.now() - e.at > CACHE_TTL) { fileCache.delete(key); cacheBytes -= e.buf.length; return null; }
+  fileCache.delete(key); fileCache.set(key, e);   // most recently used last
+  return e;
+}
+function cachePut(key, type, buf) {
+  if (buf.length > CACHE_ITEM) return;
+  const old = fileCache.get(key); if (old) { fileCache.delete(key); cacheBytes -= old.buf.length; }
+  fileCache.set(key, { type, buf, at: Date.now() }); cacheBytes += buf.length;
+  while (cacheBytes > CACHE_MAX && fileCache.size) { const [k, v] = fileCache.entries().next().value; fileCache.delete(k); cacheBytes -= v.buf.length; }
+}
+
 // ---------- the route ----------
 router.use((req, res, next) => {
   // The auction page loads its search results into frames of its own. Those frames sit inside the sandboxed page,
@@ -348,6 +369,15 @@ router.all(/^\/([a-f0-9]{32,64})\/([^/]+)(\/.*)?$/, async (req, res) => {
     if (req.get('x-requested-with')) headers['x-requested-with'] = req.get('x-requested-with');
     if (req.get('range')) headers.range = req.get('range');
 
+    const cacheKey = req.method === 'GET' && !req.get('range') && STATIC_RE.test(rest.split('?')[0]) ? host + rest + query : null;
+    const hit = cacheKey && cacheGet(cacheKey);
+    if (hit) {
+      res.set({ 'Content-Type': hit.type, 'X-Proxy-Cache': 'hit' });
+      if (/text\/css/i.test(hit.type)) { res.set('Cache-Control', 'private, max-age=3600'); return res.send(rewriteCss(hit.buf.toString('utf8'), mapper(token, c, target))); }
+      res.set('Cache-Control', 'private, max-age=86400');
+      return res.send(hit.buf);
+    }
+
     const up = await fetch(target, {
       method: req.method, headers, redirect: 'manual', signal: AbortSignal.timeout(25000),
       body: req.method === 'POST' && Buffer.isBuffer(req.body) && req.body.length ? req.body : undefined,
@@ -369,15 +399,19 @@ router.all(/^\/([a-f0-9]{32,64})\/([^/]+)(\/.*)?$/, async (req, res) => {
     if (len > MAX_BODY) return res.status(502).type('text').send('Too large');
     const buf = Buffer.from(await up.arrayBuffer());
     if (buf.length > MAX_BODY) return res.status(502).type('text').send('Too large');
+    const shareable = cacheKey && up.status === 200 && !(up.headers.getSetCookie ? up.headers.getSetCookie() : []).length
+      && /^(image\/|font\/|text\/css|application\/(javascript|x-javascript|font|vnd\.ms-fontobject|octet-stream)|text\/javascript)/i.test(type);
     if (/text\/(html|css)/i.test(type)) {
       const cs = (/charset\s*=\s*["']?([\w-]+)/i.exec(type) || [])[1] || (/<meta[^>]+charset\s*=\s*["']?([\w-]+)/i.exec(buf.slice(0, 2048).toString('latin1')) || [])[1] || 'utf-8';
       let text;
       try { text = new TextDecoder(cs).decode(buf); } catch (_e) { text = buf.toString('utf8'); }
       res.set('Content-Type', type.split(';')[0] + '; charset=utf-8');
       if (/html/i.test(type)) { res.set('Cache-Control', 'no-store'); return res.send(rewriteHtml(text.replace(/(<meta[^>]+charset\s*=\s*["']?)[\w-]+/i, '$1utf-8'), token, c, host, target, cookieHeader(entry, host, true))); }
-      res.set('Cache-Control', 'private, max-age=300');
+      if (shareable) cachePut(cacheKey, type.split(';')[0] + '; charset=utf-8', Buffer.from(text, 'utf8'));
+      res.set('Cache-Control', 'private, max-age=3600');
       return res.send(rewriteCss(text, map));
     }
+    if (shareable) { cachePut(cacheKey, type, buf); res.set('Cache-Control', 'private, max-age=86400'); return res.send(buf); }
     res.set('Cache-Control', up.headers.get('cache-control') && /no-store|private/i.test(up.headers.get('cache-control')) ? 'no-store' : 'private, max-age=300');
     return res.send(buf);
   } catch (e) {
