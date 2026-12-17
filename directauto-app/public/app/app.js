@@ -318,7 +318,7 @@
   function Duty(p) {
     var DC = window.DutyCalc;
     var c = useState(null), cfg = c[0], setCfg = c[1];
-    var s = useState({ price: "", currency: "JPY", rate: "", type: "hybrid", size: "", age: "1" }), f = s[0], setF = s[1];
+    var s = useState({ price: "", currency: "JPY", rate: "", rateMode: "today", type: "hybrid", size: "", age: "1", extras: false }), f = s[0], setF = s[1];
     useEffect(function () {
       var alive = true;
       api.get("/api/duty-config").then(function (x) { if (alive) setCfg(x); }, function () { if (alive && DC) setCfg(DC.clean({})); });
@@ -326,10 +326,15 @@
     }, []);
     if (!DC) return h(Loading, null);
     if (!cfg) return h(Loading, { text: "Loading the latest rates…" });
-    function set(k) { return function (e) { var o = Object.assign({}, f); o[k] = e && e.target ? e.target.value : e; if (k === "currency") o.rate = ""; setF(o); }; }
+    function set(k) { return function (e) { var o = Object.assign({}, f); o[k] = e && e.target ? e.target.value : e; if (k === "currency") { o.rate = ""; o.rateMode = "today"; }
+      if (k === "type") { var nt = cfg.types.filter(function (t) { return t.id === o.type; })[0], ot = cfg.types.filter(function (t) { return t.id === f.type; })[0]; if (nt && ot && nt.unit !== ot.unit) o.size = ""; }
+      setF(o); }; }
     var type = cfg.types.filter(function (t) { return t.id === f.type; })[0] || cfg.types[0];
-    var rate = f.rate !== "" ? f.rate : f.currency === "LKR" ? 1 : cfg.fx[f.currency];
-    var res = DC.calc(cfg, { price: f.price, currency: f.currency, rate: rate, basis: "CIF", type: type.id, size: f.size, age: f.age, extras: !!cfg.showExtras });
+    // Age only matters when the excise rates differ by age (electric and e-SMART with the standard rates).
+    var ageMatters = type.bands.some(function (b) { return b.rates[0] !== b.rates[1] || b.rates[1] !== b.rates[2]; });
+    var today = f.currency === "LKR" ? 1 : cfg.fx[f.currency];
+    var rate = f.currency === "LKR" ? 1 : f.rateMode === "own" && f.rate !== "" ? f.rate : today;
+    var res = DC.calc(cfg, { price: f.price, currency: f.currency, rate: rate, basis: "CIF", type: type.id, size: f.size, age: ageMatters ? f.age : 1, extras: f.extras });
     function money(n) { return "Rs " + Math.round(n).toLocaleString("en-US"); }
     var started = String(f.price).trim() !== "" || String(f.size).trim() !== "";
     var asOf = cfg.asOf ? new Date(cfg.asOf + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
@@ -341,13 +346,18 @@
           h("form", { className: "ad-card ad-duty__form", onSubmit: function (e) { e.preventDefault(); }, "aria-label": "Car details" },
             h("h2", { className: "ad-h3" }, "Your car"),
             h(A.SelectField, { label: "Fuel type", value: type.id, onChange: set("type"), options: cfg.types.map(function (t) { return { value: t.id, label: t.label }; }) }),
-            h("div", { className: "ad-fgrid" },
-              h(A.SelectField, { label: "Currency", value: f.currency, onChange: set("currency"), options: [{ value: "JPY", label: "Japanese yen (JPY)" }, { value: "USD", label: "US dollar (USD)" }, { value: "LKR", label: "Sri Lankan rupee (LKR)" }] }),
-              f.currency === "LKR" ? null : h(A.TextField, { label: "Rs for 1 " + f.currency, inputMode: "decimal", value: f.rate === "" ? String(cfg.fx[f.currency]) : f.rate, onChange: set("rate") })),
+            h(A.SelectField, { label: "Currency", value: f.currency, onChange: set("currency"), options: [{ value: "JPY", label: "Japanese yen (JPY)" }, { value: "USD", label: "US dollar (USD)" }, { value: "LKR", label: "Sri Lankan rupee (LKR)" }] }),
+            f.currency === "LKR" ? null : h("div", { className: "ad-field" },
+              h("span", { className: "ad-field__label", id: "duty-rate-l" }, "Exchange rate"),
+              h("div", { className: "ad-seg ad-duty__rate", role: "radiogroup", "aria-labelledby": "duty-rate-l" },
+                h("button", { type: "button", role: "radio", "aria-checked": f.rateMode !== "own", className: f.rateMode !== "own" ? "is-on" : "", onClick: function () { set("rateMode")("today"); } }, "Today: Rs " + today + " per " + f.currency),
+                h("button", { type: "button", role: "radio", "aria-checked": f.rateMode === "own", className: f.rateMode === "own" ? "is-on" : "", onClick: function () { setF(Object.assign({}, f, { rateMode: "own", rate: f.rate || String(today) })); } }, "Enter my own")),
+              f.rateMode === "own" ? h(A.TextField, { label: "Rs for 1 " + f.currency, inputMode: "decimal", value: f.rate, onChange: set("rate"), hint: "For example your bank's TT selling rate." }) : null),
             h(A.TextField, { label: "CIF value (" + f.currency + ")", inputMode: "decimal", value: f.price, onChange: set("price"), hint: "Car price with shipping and insurance to Colombo.", placeholder: f.currency === "JPY" ? "e.g. 2,750,000" : f.currency === "USD" ? "e.g. 18,500" : "e.g. 5,600,000" }),
-            h("div", { className: "ad-fgrid" },
+            h("div", { className: ageMatters ? "ad-fgrid" : "" },
               h(A.TextField, { label: type.unit === "kW" ? "Motor power (kW)" : "Engine capacity (cc)", inputMode: "numeric", value: f.size, onChange: set("size"), placeholder: type.unit === "kW" ? "e.g. 80" : "e.g. 1496" }),
-              h(A.SelectField, { label: "Age when shipped", value: String(f.age), onChange: set("age"), options: DC.AGES.map(function (x, i) { return { value: String(i), label: x.label }; }) }))),
+              ageMatters ? h(A.SelectField, { label: "Age when shipped", value: String(f.age), onChange: set("age"), options: DC.AGES.map(function (x, i) { return { value: String(i), label: x.label }; }) }) : null),
+            h(A.Switch, { label: "Include bank, clearing and port costs", checked: f.extras, onChange: set("extras") })),
           h("div", { className: "ad-card ad-duty__res", "aria-live": "polite" },
             !started || !res.ok ? h(Frag, null,
               h("h2", { className: "ad-h3" }, "Your estimate"),

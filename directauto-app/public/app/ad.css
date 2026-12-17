@@ -1490,3 +1490,6 @@ button.ad-bside__it:focus-visible { outline: 2px solid var(--focus); outline-off
 @media (max-width: 900px) { .ad-duty { grid-template-columns: minmax(0, 1fr); } .ad-duty__res { position: static; } }
 
 .ad-input--s { padding: 6px 8px; min-height: 34px; min-width: 84px; font-variant-numeric: tabular-nums; }
+
+.ad-duty__rate { display: flex; flex-wrap: wrap; width: 100%; }
+.ad-duty__rate button { flex: 1 1 auto; width: auto; height: auto; min-height: 44px; padding: 8px 12px; font: inherit; font-size: 14px; }
