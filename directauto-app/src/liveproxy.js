@@ -216,11 +216,29 @@ function shim(token, c, host, cookies) {
 //    and the bridge stays off.
 const FRAME_BRIDGE = String.raw`<script>(function(){
 var P=__P__,H=__H__;
+var TRK=/(^|\/\/|\.)(googletagmanager\.com|google-analytics\.com|mc\.yandex\.ru|mc\.yandex\.com|connect\.facebook\.net|doubleclick\.net)/i,NOOP="data:text/javascript,";
+try{var sd=Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype,"src");Object.defineProperty(HTMLScriptElement.prototype,"src",{get:sd.get,set:function(v){sd.set.call(this,TRK.test(String(v))?NOOP:v);},configurable:true});}catch(e){}
+try{var sa2=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if(this.tagName==="SCRIPT"&&String(n).toLowerCase()==="src"&&TRK.test(String(v)))v=NOOP;return sa2.call(this,n,v);};}catch(e){}
 function tell(m){try{window.top.postMessage({__daViewer:1,t:String(m).slice(0,300)},"*");}catch(e){}}
 function rep(m){try{navigator.sendBeacon(P+"__log",String(m).slice(0,300));}catch(e){}tell("problem: "+m);}
 // Status for the admin box under the viewer (only shown to signed-in admins on our page).
 (function(){var t0=Date.now(),where=location.pathname.split("/").slice(3).join("/").slice(0,80)||"/";tell("page opened: "+where+(window.parent!==window?" (inner frame)":""));
-  window.addEventListener("load",function(){tell("page finished loading: "+where+" in "+((Date.now()-(performance.timing&&performance.timing.navigationStart||t0))/1000).toFixed(1)+" s");});})();
+  var done=false;
+  window.addEventListener("load",function(){if(done)return;done=true;tell("page finished loading: "+where+" in "+((Date.now()-(performance.timing&&performance.timing.navigationStart||t0))/1000).toFixed(1)+" s");});
+  // Files the page is still waiting for (anything in the page that has no finished network entry yet).
+  function pending(){var seen={},out=[];try{performance.getEntriesByType("resource").forEach(function(e){seen[e.name]=1;});}catch(e){}
+    function add(u,kind){if(!u||/^(data|javascript|about|blob):/i.test(u))return;try{u=new URL(u,document.baseURI).href;}catch(e){return;}if(seen[u]||out.length>=8)return;seen[u]=1;out.push(kind+" "+u.replace(/^https?:\/\/[^/]+\/live-proxy\/[a-f0-9]+\//,"").slice(0,100));}
+    [].forEach.call(document.images,function(i){if(!i.complete)add(i.currentSrc||i.src,"image");});
+    [].forEach.call(document.scripts,function(x){if(x.src)add(x.src,"script");});
+    [].forEach.call(document.querySelectorAll('link[rel~="stylesheet"]'),function(l){add(l.href,"style");});
+    [].forEach.call(document.getElementsByTagName("iframe"),function(f){var x=f.getAttribute("src");if(x)add(x,"frame");});
+    return out.join(" | ")||"nothing the page lists (a background request)";}
+  // The auction site starts its search lists only when the page has fully loaded. If one file never finishes
+  // (a blocked tracker, a slow image server), start the page anyway instead of waiting for ever.
+  setTimeout(function(){if(!done)tell("still loading after 8 s, waiting for: "+pending());},8000);
+  setTimeout(function(){if(done)return;tell("still loading after 12 s, waiting for: "+pending()+". Starting the page anyway.");rep("page load never finished; waiting for: "+pending());done=true;
+    try{if(document.readyState!=="complete")window.dispatchEvent(new Event("load"));}catch(e){}},12000);
+})();
 function map(u){try{if(u==null)return u;var s=String(u);if(!s||s.charAt(0)==="#"||/^(javascript|data|mailto|tel|blob|about):/i.test(s))return u;if(s.indexOf(P)===0)return u;if(s.charAt(0)==="/"&&s.charAt(1)!=="/")return P+H+s;var a=new URL(s,document.baseURI);if(a.origin===location.origin&&a.pathname.indexOf(P)!==0)return P+H+a.pathname+a.search+a.hash;return a.href;}catch(e){return u;}}
 function frameNamed(n){if(!n)return false;if(/^_(self|parent|top)$/i.test(n))return n.toLowerCase()==="_self";try{for(var i=0;i<window.frames.length;i++){var el=document.getElementsByTagName("iframe")[i];if(el&&(el.name===n||el.id===n))return true;}}catch(e){}return !!(document.getElementsByName(n)[0]&&document.getElementsByName(n)[0].tagName==="IFRAME");}
 function fixForm(f){var ac=f.getAttribute("action");if(ac!=null){var m=map(ac);if(m!==ac)f.setAttribute("action",m);}var t=f.getAttribute("target");if(t&&!frameNamed(t))f.setAttribute("target","_self");}
@@ -285,7 +303,11 @@ function rewriteHtml(html, token, c, host, pageUrl, cookies) {
   return head.test(html) ? html.replace(head, (x) => x + tag) : tag + html;
 }
 
+// The auction site's own visitor tracking (Google, Yandex, Facebook). Not needed in our viewer, and when a network
+// drops these hosts the page waits on them and never finishes loading, so the search lists never start.
+const TRACKERS = /(^|\/\/|\.)(googletagmanager\.com|google-analytics\.com|mc\.yandex\.ru|mc\.yandex\.com|connect\.facebook\.net|doubleclick\.net)/i;
 function rewriteMarkup(html, map) {
+  html = html.replace(/(<script\b[^>]*?\bsrc\s*=\s*["'])([^"']+)(["'])/gi, (x, a, u, b) => (TRACKERS.test(u) ? a + 'data:text/javascript,' + b : x));
   const q = (v, quote) => quote + (quote === '"' ? v.replace(/"/g, '&quot;') : v.replace(/'/g, '&#39;')) + quote;
   html = html.replace(/(\s(?:href|src|action|poster|data-src|data-href|data-url|formaction)\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi,
     (x, pre, dq, sq) => pre + (dq != null ? q(map(dq), '"') : q(map(sq), "'")));
