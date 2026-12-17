@@ -221,7 +221,25 @@ function map(u){try{if(u==null)return u;var s=String(u);if(!s||s.charAt(0)==="#"
 function frameNamed(n){if(!n)return false;if(/^_(self|parent|top)$/i.test(n))return n.toLowerCase()==="_self";try{for(var i=0;i<window.frames.length;i++){var el=document.getElementsByTagName("iframe")[i];if(el&&(el.name===n||el.id===n))return true;}}catch(e){}return !!(document.getElementsByName(n)[0]&&document.getElementsByName(n)[0].tagName==="IFRAME");}
 function fixForm(f){var ac=f.getAttribute("action");if(ac!=null){var m=map(ac);if(m!==ac)f.setAttribute("action",m);}var t=f.getAttribute("target");if(t&&!frameNamed(t))f.setAttribute("target","_self");}
 document.addEventListener("submit",function(e){if(e.target&&e.target.getAttribute)fixForm(e.target);},true);
-try{var sub=HTMLFormElement.prototype.submit;HTMLFormElement.prototype.submit=function(){fixForm(this);return sub.call(this);};}catch(e){}
+// Carvector's ajx helper posts searches into a hidden frame (name jshr_i_N) whose answer calls parent.ajx.dataReady.
+// In the sandbox that hand-over between frames is fragile, so the post is fetched directly instead and the answer's
+// scripts run here with parent and top pointing at this page. No frames involved.
+function ajxPost(f){var t=f.getAttribute("target")||f.target||"";if(!/^jshr_i_/.test(t)||String(window.origin)!=="null"||!window.fetch||!window.FormData)return false;
+  var url=map(f.getAttribute("action")||f.action||location.href),method=String(f.getAttribute("method")||f.method||"post").toUpperCase(),fd;
+  try{fd=new FormData(f);}catch(e){return false;}
+  var opt={method:method,credentials:"omit"};
+  if(method==="GET"){var q=new URLSearchParams(fd).toString();if(q)url+=(url.indexOf("?")<0?"?":"&")+q;}else opt.body=fd;
+  var t0=Date.now();
+  fetch(url,opt).then(function(r){return r.text();}).then(function(html){
+    var re=/<script[^>]*>([\s\S]*?)<\/script>/gi,m,ran=0;
+    while((m=re.exec(html))){var code=m[1];if(/__daBridge|sendBeacon\(C\.p|var C=\{"p"/.test(code))continue;
+      code=code.replace(/^\s*<!--/,"").replace(/\/\/\s*-->\s*$/,"");if(!/\S/.test(code))continue;
+      try{(new Function("parent","top",code))(window,window);ran++;}catch(e){var em=String(e&&e.message||e);if(!/unknown pending id/i.test(em))rep("ajx: answer script failed: "+em);}}
+    if(!ran)rep("ajx: the answer had no script ("+html.length+" chars) from "+url.split("?")[0].split("/").slice(3).join("/"));
+    else if(Date.now()-t0>8000)rep("ajx: slow answer, "+Math.round((Date.now()-t0)/1000)+" s");
+  }).catch(function(e){rep("ajx: request failed: "+(e&&e.message||e));});
+  return true;}
+try{var sub=HTMLFormElement.prototype.submit;HTMLFormElement.prototype.submit=function(){fixForm(this);if(ajxPost(this))return;return sub.call(this);};}catch(e){}
 var BAD={constructor:1,prototype:1,__proto__:1,eval:1,Function:1,location:1,document:1};
 function okPath(p){if(!Array.isArray(p)||!p.length||p.length>6)return false;for(var i=0;i<p.length;i++){if(typeof p[i]!=="string"||!/^[A-Za-z_$][\w$]*$/.test(p[i])||BAD[p[i]])return false;}return true;}
 // Parent side: run calls that arrive from one of this page's own frames.
