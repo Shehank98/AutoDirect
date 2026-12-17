@@ -1117,6 +1117,22 @@
         url = po + "/live-proxy/" + tok + "/" + pu.host + pu.pathname + pu.search;
       } catch (e) { viaProxy = false; }
     }
+    // Admin-only status box: what the viewer did in THIS browser (from messages the proxied pages send to this page),
+    // plus the last problems the server saw. Lets an admin screenshot why the viewer is stuck.
+    var dg = useState([]), diag = dg[0], setDiag = dg[1];
+    var t0r = useRef(Date.now());
+    var ld = useState(null), loadedAt = ld[0], setLoadedAt = ld[1];
+    var sv = useState(null), serverEv = sv[0], setServerEv = sv[1];
+    var nw = useState(Date.now()), now = nw[0], setNow = nw[1];
+    useEffect(function () {
+      if (!p.admin) return;
+      t0r.current = Date.now(); setDiag([]); setLoadedAt(null);
+      function onMsg(e) { var d = e.data; if (d && d.__daViewer === 1 && typeof d.t === "string") setDiag(function (a) { return a.concat([[((Date.now() - t0r.current) / 1000).toFixed(1), d.t.slice(0, 300)]]).slice(-40); }); }
+      window.addEventListener("message", onMsg);
+      var iv = setInterval(function () { setNow(Date.now()); }, 1000);
+      return function () { window.removeEventListener("message", onMsg); clearInterval(iv); };
+    }, [p.admin, tick]);
+    function loadServer() { var api0 = window.AD && window.AD.api; if (api0) api0.get("/api/admin/live-proxy-events").then(function (r) { setServerEv(r || []); }, function (x) { setServerEv([{ at: new Date().toISOString(), kind: "error", text: "Could not load: " + (x && x.message || x) }]); }); }
     // Forget the saved auction-site session (server jar and this browser's token), then load the viewer again.
     function freshSession() {
       var old = "";
@@ -1139,8 +1155,19 @@
       p.hint ? h("p", { className: "ad-live__hint" }, h(Icon, { name: "info", size: 16 }), p.hint) : null,
       h("div", { className: "ad-live__frame", style: { "--live-top": crop("liveCropTop"), "--live-bottom": crop("liveCropBottom"), "--live-left": crop("liveCropLeft"), "--live-right": crop("liveCropRight") } },
         loading ? h("div", { className: "ad-live__loading", role: "status" }, h("span", { className: "ad-spinner", "aria-hidden": true }), "Loading the auction viewer…") : null,
-        h("iframe", { key: tick, src: url, title: "Live Japan car auctions", loading: "eager", onLoad: function () { setLoading(false); }, referrerPolicy: "no-referrer-when-downgrade",
+        h("iframe", { key: tick, src: url, title: "Live Japan car auctions", loading: "eager", onLoad: function () { setLoading(false); if (p.admin) setLoadedAt(Date.now()); }, referrerPolicy: "no-referrer-when-downgrade",
           sandbox: viaProxy ? (ownOrigin ? "allow-scripts allow-forms allow-downloads allow-same-origin" : "allow-scripts allow-forms allow-downloads") : "allow-scripts allow-forms allow-same-origin allow-downloads", allow: "fullscreen" })),
+      p.admin ? h("details", { className: "ad-livediag", open: true },
+        h("summary", null, "Viewer status (only admins see this)"),
+        h("ul", { className: "ad-small" },
+          h("li", null, "Mode: " + (viaProxy ? "proxy on" + (ownOrigin ? ", separate proxy address" : ", main address") : "proxy off (direct)") + " \u00b7 Browser: " + (navigator.userAgent.match(/(Chrome|Firefox|Safari|Edg)\/[\d.]+/g) || ["?"]).join(" ") + " \u00b7 Site storage: " + (function () { try { localStorage.setItem("da_t", "1"); localStorage.removeItem("da_t"); return "allowed"; } catch (e) { return "BLOCKED"; } })()),
+          h("li", null, "Viewer address: " + String(url).replace(/[a-f0-9]{32}/, "\u2026").slice(0, 90)),
+          h("li", null, loadedAt ? "Viewer page loaded after " + ((loadedAt - t0r.current) / 1000).toFixed(1) + " s" : "Viewer page NOT loaded yet (" + Math.round((now - t0r.current) / 1000) + " s)"),
+          diag.length ? diag.map(function (x, i) { return h("li", { key: i }, x[0] + " s \u00b7 " + x[1].replace(/[a-f0-9]{32,64}/g, "\u2026")); }) : h("li", null, viaProxy ? "No messages from the viewer yet." : "Messages only appear with the proxy on.")),
+        h("div", { className: "ad-row" },
+          h("button", { type: "button", className: "ad-link ad-small", onClick: loadServer }, "Show server problems"),
+          serverEv ? h("span", { className: "ad-small ad-muted" }, serverEv.length ? "" : "None recorded since the server started.") : null),
+        serverEv && serverEv.length ? h("ul", { className: "ad-small" }, serverEv.slice(0, 15).map(function (r, i) { return h("li", { key: i }, new Date(r.at).toLocaleTimeString() + " \u00b7 " + r.kind + ": " + String(r.text).replace(/[a-f0-9]{32,64}/g, "\u2026")); })) : null) : null,
       h("p", { className: "ad-small ad-muted" }, "Nothing showing? Press Reload. Still stuck? ", h("a", { className: "ad-link", href: "/contact-us", onClick: function (e) { e.preventDefault(); HOOKS.go && HOOKS.go("contact"); } }, "Tell us"), " and we’ll help you find the car."));
   }
 

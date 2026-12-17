@@ -201,7 +201,7 @@ function shim(token, c, host, cookies) {
     'if(/max-age=(0|-)|expires=[^;]*19[0-6]\\d|expires=thu, 01 jan 1970/i.test(s))delete cj[k];else cj[k]=v;' +
     'try{if(!(navigator.sendBeacon&&navigator.sendBeacon(C.p+"__cookie/"+C.h,new Blob([s],{type:"text/plain"})))){var x=new XMLHttpRequest();x.open("POST",C.p+"__cookie/"+C.h,true);x.setRequestHeader("Content-Type","text/plain");x.send(s);}}catch(e3){}},configurable:true});}catch(e2){}' +
     'try{Object.defineProperty(navigator,"cookieEnabled",{get:function(){return true;},configurable:true});}catch(e4){}}' +
-    'function rep(m){try{navigator.sendBeacon(C.p+"__log",String(m).slice(0,300));}catch(e){}}' +
+    'function rep(m){try{navigator.sendBeacon(C.p+"__log",String(m).slice(0,300));}catch(e){}try{window.top.postMessage({__daViewer:1,t:"problem: "+String(m).slice(0,300)},"*");}catch(e){}}' +
     'window.addEventListener("error",function(e){rep("js error: "+e.message+" @ "+(e.filename||"").slice(-80));});' +
     'window.addEventListener("unhandledrejection",function(e){rep("promise: "+(e.reason&&e.reason.message||e.reason));});' +
     '})();</script>';
@@ -216,7 +216,11 @@ function shim(token, c, host, cookies) {
 //    and the bridge stays off.
 const FRAME_BRIDGE = String.raw`<script>(function(){
 var P=__P__,H=__H__;
-function rep(m){try{navigator.sendBeacon(P+"__log",String(m).slice(0,300));}catch(e){}}
+function tell(m){try{window.top.postMessage({__daViewer:1,t:String(m).slice(0,300)},"*");}catch(e){}}
+function rep(m){try{navigator.sendBeacon(P+"__log",String(m).slice(0,300));}catch(e){}tell("problem: "+m);}
+// Status for the admin box under the viewer (only shown to signed-in admins on our page).
+(function(){var t0=Date.now(),where=location.pathname.split("/").slice(3).join("/").slice(0,80)||"/";tell("page opened: "+where+(window.parent!==window?" (inner frame)":""));
+  window.addEventListener("load",function(){tell("page finished loading: "+where+" in "+((Date.now()-(performance.timing&&performance.timing.navigationStart||t0))/1000).toFixed(1)+" s");});})();
 function map(u){try{if(u==null)return u;var s=String(u);if(!s||s.charAt(0)==="#"||/^(javascript|data|mailto|tel|blob|about):/i.test(s))return u;if(s.indexOf(P)===0)return u;if(s.charAt(0)==="/"&&s.charAt(1)!=="/")return P+H+s;var a=new URL(s,document.baseURI);if(a.origin===location.origin&&a.pathname.indexOf(P)!==0)return P+H+a.pathname+a.search+a.hash;return a.href;}catch(e){return u;}}
 function frameNamed(n){if(!n)return false;if(/^_(self|parent|top)$/i.test(n))return n.toLowerCase()==="_self";try{for(var i=0;i<window.frames.length;i++){var el=document.getElementsByTagName("iframe")[i];if(el&&(el.name===n||el.id===n))return true;}}catch(e){}return !!(document.getElementsByName(n)[0]&&document.getElementsByName(n)[0].tagName==="IFRAME");}
 function fixForm(f){var ac=f.getAttribute("action");if(ac!=null){var m=map(ac);if(m!==ac)f.setAttribute("action",m);}var t=f.getAttribute("target");if(t&&!frameNamed(t))f.setAttribute("target","_self");}
@@ -229,12 +233,13 @@ function ajxPost(f){var t=f.getAttribute("target")||f.target||"";if(!/^jshr_i_/.
   try{fd=new FormData(f);}catch(e){return false;}
   var opt={method:method,credentials:"omit"};
   if(method==="GET"){var q=new URLSearchParams(fd).toString();if(q)url+=(url.indexOf("?")<0?"?":"&")+q;}else opt.body=fd;
-  var t0=Date.now();
+  var t0=Date.now();tell("search sent: "+url.split("?")[0].split("/").slice(3).join("/"));
   fetch(url,opt).then(function(r){return r.text();}).then(function(html){
     var re=/<script[^>]*>([\s\S]*?)<\/script>/gi,m,ran=0;
     while((m=re.exec(html))){var code=m[1];if(/__daBridge|sendBeacon\(C\.p|var C=\{"p"/.test(code))continue;
       code=code.replace(/^\s*<!--/,"").replace(/\/\/\s*-->\s*$/,"");if(!/\S/.test(code))continue;
       try{(new Function("parent","top",code))(window,window);ran++;}catch(e){var em=String(e&&e.message||e);if(!/unknown pending id/i.test(em))rep("ajx: answer script failed: "+em);}}
+    if(ran)tell("search answered in "+((Date.now()-t0)/1000).toFixed(1)+" s ("+html.length+" chars)");
     if(!ran)rep("ajx: the answer had no script ("+html.length+" chars) from "+url.split("?")[0].split("/").slice(3).join("/"));
     else if(Date.now()-t0>8000)rep("ajx: slow answer, "+Math.round((Date.now()-t0)/1000)+" s");
   }).catch(function(e){rep("ajx: request failed: "+(e&&e.message||e));});

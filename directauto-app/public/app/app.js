@@ -292,7 +292,7 @@
     return h(Frag, null,
       h(PageHead, { bare: true, crumb: "Live auction", title: "Live auction", action: h(A.Button, { variant: "accent", icon: "gavel", onClick: function () { p.nav("request"); } }, "Request a specific car") }),
       h("div", { className: "ad-wrap ad-pagebody" },
-        site.liveAuctionUrl ? h(A.LiveAuctionFrame, { url: site.liveAuctionUrl, hint: site.liveAuctionHint })
+        site.liveAuctionUrl ? h(A.LiveAuctionFrame, { url: site.liveAuctionUrl, hint: site.liveAuctionHint, admin: p.admin })
           : h(A.Empty, { icon: "gavel", title: "Live auction is not set up yet", text: "Tell us what you want and we’ll shortlist matching lots from this week’s auctions." }),
         h(CTA, { title: "Not finding the right car?", text: "Tell us the model, year and budget and we’ll shortlist the lots." },
           h(A.Button, { variant: "accent", size: "l", icon: "gavel", onClick: function () { p.nav("request"); } }, "Request a bid"),
@@ -679,7 +679,7 @@
     }
 
     var common = { nav: nav, cmp: cmp, saved: saved, clearCmp: function () { setCmp([]); },
-      toggleCmp: function (id) { toggle(cmp, setCmp, id, 4); }, toggleSave: function (id) { toggle(saved, setSaved, id); }, signOut: signOut, reloadCatalog: reloadCatalog };
+      toggleCmp: function (id) { toggle(cmp, setCmp, id, 4); }, toggleSave: function (id) { toggle(saved, setSaved, id); }, signOut: signOut, reloadCatalog: reloadCatalog, admin: !!(user && user.is_admin) };
     var pg = route.page, body;
     function needLogin(note) {
       if (user === undefined) return h(Loading, null);
