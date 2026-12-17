@@ -595,7 +595,7 @@
           h(A.TextField, { label: "Rates as of", type: "date", value: f.asOf, onChange: val("asOf") })),
         h(A.Switch, { label: "Charge the customs duty surcharge", checked: f.surchargeOn, onChange: val("surchargeOn") }),
         h(A.Switch, { label: "Add SSCL to the amount VAT is charged on", checked: !!f.ssclInVatBase, onChange: val("ssclInVatBase") }),
-        h("p", { className: "ad-small ad-muted" }, "Calculators disagree on this. Off matches the published worked examples (PiXAMP); on is how taxcal.lk works it out. Ask your clearing agent which customs uses."),
+        h("p", { className: "ad-small ad-muted" }, "On (standard): VAT is 18% of CIF + 10% + customs duty + excise + SSCL, as taxcal.lk works it out. Off leaves SSCL out of that base, as PiXAMP\u2019s examples do."),
         h(A.TextField, { label: "Note under the result", multiline: true, rows: 2, value: f.note, onChange: val("note") })),
       h(Card, { title: "Exchange rates and other costs", text: "Today\u2019s rates shown on the page (visitors can also enter their own), and the costs added when a visitor switches on bank, clearing and port costs." },
         h("div", { className: "ad-fgrid" },

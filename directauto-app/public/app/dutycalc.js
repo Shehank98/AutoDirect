@@ -32,7 +32,7 @@
     vatRate: 18,          // % of the VAT base
     ssclRate: 2.5,        // % of the VAT base
     vatUplift: 10,        // VAT base starts from CIF plus this %
-    ssclInVatBase: false, // some calculators also add SSCL to the VAT base; off matches the published worked examples
+    ssclInVatBase: true,  // VAT is charged on CIF + 10% + customs + excise + SSCL (as taxcal.lk); PiXAMP's examples leave SSCL out
     vel: 15000,           // Vehicle Entitlement Levy (LKR)
     customsFees: 4000,    // COM / EXM / SEL fixed charges (LKR)
     fx: { JPY: 2.05, USD: 300 },        // LKR for 1 unit; visitors can change it on the page
@@ -82,7 +82,7 @@
       note: String(c.note == null ? d.note : c.note).slice(0, 400),
       cidRate: pct(c.cidRate, d.cidRate), surchargeRate: pct(c.surchargeRate, d.surchargeRate),
       surchargeOn: c.surchargeOn == null ? d.surchargeOn : c.surchargeOn === true || c.surchargeOn === "true",
-      ssclInVatBase: c.ssclInVatBase === true || c.ssclInVatBase === "true",
+      ssclInVatBase: c.ssclInVatBase == null ? d.ssclInVatBase : c.ssclInVatBase === true || c.ssclInVatBase === "true",
       vatRate: pct(c.vatRate, d.vatRate), ssclRate: pct(c.ssclRate, d.ssclRate), vatUplift: pct(c.vatUplift, d.vatUplift),
       vel: money(c.vel, d.vel), customsFees: money(c.customsFees, d.customsFees),
       fx: { JPY: Math.max(num(c.fx && c.fx.JPY, d.fx.JPY), 0), USD: Math.max(num(c.fx && c.fx.USD, d.fx.USD), 0) },

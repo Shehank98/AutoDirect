@@ -4,7 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const D = require('../public/app/dutycalc');
 
-const cfg = D.clean({});
+// PiXAMP's published examples leave SSCL out of the VAT base, so they are checked with that switch off.
+const cfg = D.clean({ ssclInVatBase: false });
 const run = (type, size, age, price = 6500000) => D.calc(cfg, { price, currency: 'LKR', type, size, age });
 
 test('landed cost matches published examples', () => {
@@ -34,4 +35,15 @@ test('clean() keeps bands sorted with one open-ended band last and survives bad 
   const c = D.clean({ types: [{ id: 'x', unit: 'cc', bands: [{ to: null, rates: [3, 3, 3] }, { to: 2000, rates: [2, 2, 2] }, { to: 1000, rates: [1, 1, 1] }] }], vatRate: 'abc' });
   assert.deepStrictEqual(c.types[0].bands.map((b) => b.to), [1000, 2000, null]);
   assert.strictEqual(c.vatRate, 18);
+});
+
+test('standard rates put SSCL into the VAT base (as taxcal.lk)', () => {
+  const std = D.clean({});
+  assert.strictEqual(std.ssclInVatBase, true);
+  const on = D.calc(std, { price: 6500000, currency: 'LKR', type: 'electric', size: 80, age: 0 });
+  const off = run('electric', 80, 0);
+  const sscl = on.lines.find((l) => l.key === 'sscl').amount;
+  // The only difference is 18% of the SSCL, added to VAT.
+  assert.strictEqual(on.lines.find((l) => l.key === 'vat').amount - off.lines.find((l) => l.key === 'vat').amount, Math.round(sscl * 0.18));
+  assert.strictEqual(on.total - off.total, Math.round(sscl * 0.18));
 });
