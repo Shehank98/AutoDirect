@@ -318,10 +318,12 @@
   function Duty(p) {
     var DC = window.DutyCalc;
     var c = useState(null), cfg = c[0], setCfg = c[1];
-    var s = useState({ price: "", currency: "JPY", rate: "", rateMode: "today", type: "hybrid", size: "", age: "1", extras: false }), f = s[0], setF = s[1];
+    var x = useState(null), fx = x[0], setFx = x[1];
+    var s = useState({ price: "", currency: "JPY", rate: "", ownRate: false, type: "hybrid", size: "", age: "1" }), f = s[0], setF = s[1];
     useEffect(function () {
       var alive = true;
-      api.get("/api/duty-config").then(function (x) { if (alive) setCfg(x); }, function () { if (alive && DC) setCfg(DC.clean({})); });
+      api.get("/api/duty-config").then(function (v) { if (alive) setCfg(v); }, function () { if (alive && DC) setCfg(DC.clean({})); });
+      api.get("/api/fx").then(function (v) { if (alive) setFx(v); }, function () {});
       return function () { alive = false; };
     }, []);
     if (!DC) return h(Loading, null);
@@ -333,58 +335,60 @@
       whole = whole.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
       return whole + frac;
     }
-    function set(k) { return function (e) { var o = Object.assign({}, f); o[k] = e && e.target ? e.target.value : e; if (k === "currency") { o.rate = ""; o.rateMode = "today"; }
+    function set(k) { return function (e) { var o = Object.assign({}, f); o[k] = e && e.target ? e.target.value : e; if (k === "currency") { o.rate = ""; o.ownRate = false; }
       if (k === "type") { var nt = cfg.types.filter(function (t) { return t.id === o.type; })[0], ot = cfg.types.filter(function (t) { return t.id === f.type; })[0]; if (nt && ot && nt.unit !== ot.unit) o.size = ""; }
       setF(o); }; }
     var type = cfg.types.filter(function (t) { return t.id === f.type; })[0] || cfg.types[0];
     // Age only matters when the excise rates differ by age (electric and e-SMART with the standard rates).
     var ageMatters = type.bands.some(function (b) { return b.rates[0] !== b.rates[1] || b.rates[1] !== b.rates[2]; });
-    var today = f.currency === "LKR" ? 1 : cfg.fx[f.currency];
-    var rate = f.currency === "LKR" ? 1 : f.rateMode === "own" && f.rate !== "" ? f.rate : today;
-    var res = DC.calc(cfg, { price: f.price, currency: f.currency, rate: rate, basis: "CIF", type: type.id, size: f.size, age: ageMatters ? f.age : 1, extras: f.extras });
+    // Today's rate: live from the server when it has one, otherwise the rate set in the admin.
+    var live = fx && fx.live && f.currency !== "LKR" && fx[f.currency] > 0;
+    var today = f.currency === "LKR" ? 1 : live ? fx[f.currency] : cfg.fx[f.currency];
+    var rate = f.currency === "LKR" ? 1 : f.ownRate && f.rate !== "" ? f.rate : today;
+    var res = DC.calc(cfg, { price: f.price, currency: f.currency, rate: rate, basis: "CIF", type: type.id, size: f.size, age: ageMatters ? f.age : 1, extras: false });
     function money(n) { return "Rs " + Math.round(n).toLocaleString("en-US"); }
-    var started = String(f.price).trim() !== "" || String(f.size).trim() !== "";
+    var started = String(f.price).trim() !== "" && String(f.size).trim() !== "";
+    var ready = started && res.ok;
     var asOf = cfg.asOf ? new Date(cfg.asOf + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
-    var wa = A.site.whatsapp ? "https://wa.me/" + A.site.whatsapp + "?text=" + encodeURIComponent("Hi Direct Auto, I used the duty calculator: " + type.label + ", " + f.size + " " + type.unit + ", price " + f.price + " " + f.currency + ". Can you confirm the landed cost?") : null;
+    var wa = A.site.whatsapp ? "https://wa.me/" + A.site.whatsapp + "?text=" + encodeURIComponent("Hi Direct Auto, I used the duty calculator: " + type.label + ", " + f.size + " " + type.unit + ", CIF " + f.price + " " + f.currency + ". Can you confirm the landed cost?") : null;
+    // A "?" that shows its explanation on hover, keyboard focus or tap.
+    function tip(text, about) { return text ? h("button", { type: "button", className: "ad-tip", "aria-label": "About " + about + ": " + text, "data-tip": text }, "?") : null; }
+    var rateText = f.currency === "LKR" ? null : "Rs " + today + " per " + f.currency + (live ? " (live rate)" : "");
     return h(Frag, null,
-      h(PageHead, { crumb: "Duty calculator", kicker: "Duty calculator", title: A.T("dutyTitle", "What will it cost to land your car?"), lead: A.T("dutyLead", "Customs duty, excise, luxury tax, VAT and SSCL for importing a car to Sri Lanka, worked out from the latest rates.") }),
+      h(PageHead, { bare: true, crumb: "Duty calculator", title: "Duty calculator" }),
       h("div", { className: "ad-wrap ad-pagebody" },
         h("div", { className: "ad-duty" },
           h("form", { className: "ad-card ad-duty__form", onSubmit: function (e) { e.preventDefault(); }, "aria-label": "Car details" },
             h("h2", { className: "ad-h3" }, "Your car"),
             h(A.SelectField, { label: "Fuel type", value: type.id, onChange: set("type"), options: cfg.types.map(function (t) { return { value: t.id, label: t.label }; }) }),
-            h(A.SelectField, { label: "Currency", value: f.currency, onChange: set("currency"), options: [{ value: "JPY", label: "Japanese yen (JPY)" }, { value: "USD", label: "US dollar (USD)" }, { value: "LKR", label: "Sri Lankan rupee (LKR)" }] }),
-            f.currency === "LKR" ? null : h("div", { className: "ad-field" },
-              h("span", { className: "ad-field__label", id: "duty-rate-l" }, "Exchange rate"),
-              h("div", { className: "ad-seg ad-duty__rate", role: "radiogroup", "aria-labelledby": "duty-rate-l" },
-                h("button", { type: "button", role: "radio", "aria-checked": f.rateMode !== "own", className: f.rateMode !== "own" ? "is-on" : "", onClick: function () { set("rateMode")("today"); } }, "Today: Rs " + today + " per " + f.currency),
-                h("button", { type: "button", role: "radio", "aria-checked": f.rateMode === "own", className: f.rateMode === "own" ? "is-on" : "", onClick: function () { setF(Object.assign({}, f, { rateMode: "own", rate: f.rate || String(today) })); } }, "Enter my own")),
-              f.rateMode === "own" ? h(A.TextField, { label: "Rs for 1 " + f.currency, inputMode: "decimal", value: f.rate, onChange: set("rate"), hint: "For example your bank's TT selling rate." }) : null),
-            h(A.TextField, { label: "CIF value (" + f.currency + ")", inputMode: "decimal", value: f.price, onChange: function (e) { setF(Object.assign({}, f, { price: commas(e.target.value) })); }, hint: "Car price with shipping and insurance to Colombo.", placeholder: f.currency === "JPY" ? "e.g. 2,750,000" : f.currency === "USD" ? "e.g. 18,500" : "e.g. 5,600,000" }),
+            h("div", { className: "ad-duty__cif" },
+              h(A.SelectField, { label: "Currency", value: f.currency, onChange: set("currency"), options: [{ value: "JPY", label: "JPY (yen)" }, { value: "USD", label: "USD (dollar)" }, { value: "LKR", label: "LKR (rupee)" }] }),
+              h(A.TextField, { label: "CIF value", inputMode: "decimal", value: f.price, onChange: function (e) { setF(Object.assign({}, f, { price: commas(e.target.value) })); }, placeholder: f.currency === "JPY" ? "2,750,000" : f.currency === "USD" ? "18,500" : "5,600,000" })),
+            f.currency === "LKR" ? null : h("div", { className: "ad-duty__rate" },
+              f.ownRate
+                ? h(A.TextField, { label: "Your rate: Rs for 1 " + f.currency, inputMode: "decimal", value: f.rate, onChange: set("rate"), autoFocus: true })
+                : h("p", { className: "ad-small ad-muted" }, "Exchange rate: ", h("b", null, rateText)),
+              h("button", { type: "button", className: "ad-link ad-small", onClick: function () { setF(Object.assign({}, f, f.ownRate ? { ownRate: false, rate: "" } : { ownRate: true, rate: String(today) })); } }, f.ownRate ? "Use today's rate" : "Use my own rate")),
             h("div", { className: ageMatters ? "ad-fgrid" : "" },
-              h(A.TextField, { label: type.unit === "kW" ? "Motor power (kW)" : "Engine capacity (cc)", inputMode: "numeric", value: f.size, onChange: set("size"), placeholder: type.unit === "kW" ? "e.g. 80" : "e.g. 1496" }),
-              ageMatters ? h(A.SelectField, { label: "Age when shipped", value: String(f.age), onChange: set("age"), options: DC.AGES.map(function (x, i) { return { value: String(i), label: x.label }; }) }) : null),
-            h(A.Switch, { label: "Include bank, clearing and port costs", checked: f.extras, onChange: set("extras") })),
-          h("div", { className: "ad-card ad-duty__res", "aria-live": "polite" },
-            !started || !res.ok ? h(Frag, null,
-              h("h2", { className: "ad-h3" }, "Your estimate"),
-              h("p", { className: "ad-muted" }, started ? res.error : "Enter the CIF value and engine size to see the full breakdown."))
-            : h(Frag, null,
-              h("div", { className: "ad-duty__total" }, h("span", { className: "ad-small ad-muted" }, "Estimated landed cost"), h("b", null, money(res.total))),
-              h("div", { className: "ad-duty__sums" },
-                h("div", null, h("span", { className: "ad-small ad-muted" }, "Car (CIF)"), h("b", null, money(res.cif))),
-                h("div", null, h("span", { className: "ad-small ad-muted" }, "Taxes and levies"), h("b", null, money(res.gov))),
-                res.other ? h("div", null, h("span", { className: "ad-small ad-muted" }, "Other costs"), h("b", null, money(res.other))) : null),
+              h(A.TextField, { label: type.unit === "kW" ? "Motor power (kW)" : "Engine capacity (cc)", inputMode: "numeric", value: f.size, onChange: set("size"), placeholder: type.unit === "kW" ? "80" : "1496" }),
+              ageMatters ? h(A.SelectField, { label: "Age when shipped", value: String(f.age), onChange: set("age"), options: DC.AGES.map(function (a, i) { return { value: String(i), label: a.label }; }) }) : null),
+            started && !res.ok ? h("p", { className: "ad-field__error", role: "alert" }, res.error) : null),
+          h("div", { className: "ad-duty__res", "aria-live": "polite" },
+            h("div", { className: "ad-duty__cards" },
+              h("div", { className: "ad-card ad-duty__card is-total" }, h("span", { className: "ad-small ad-muted" }, "Estimated landed cost"), h("b", null, ready ? money(res.total) : "Rs -")),
+              h("div", { className: "ad-card ad-duty__card" }, h("span", { className: "ad-small ad-muted" }, "Car (CIF)"), h("b", null, ready ? money(res.cif) : "Rs -")),
+              h("div", { className: "ad-card ad-duty__card" }, h("span", { className: "ad-small ad-muted" }, "Taxes and levies"), h("b", null, ready ? money(res.gov) : "Rs -")),
+              h("div", { className: "ad-card ad-duty__card is-note" }, h("span", { className: "ad-small ad-muted" }, "Other charges (not included)"),
+                h("p", { className: "ad-small" }, A.T("dutyOtherCharges", "Bank and LC charges, clearing agent, port handling and vehicle registration. Ask us for a full quote.")))),
+            ready ? h("div", { className: "ad-card" },
               h("table", { className: "ad-duty__table" },
                 h("tbody", null, res.lines.map(function (l) {
-                  return h("tr", { key: l.key, className: l.extra ? "is-extra" : "" },
-                    h("th", { scope: "row" }, l.label, l.note ? h("span", { className: "ad-small ad-muted" }, l.note) : null),
-                    h("td", null, money(l.amount)));
+                  return h("tr", { key: l.key }, h("th", { scope: "row" }, h("span", null, l.label), tip(l.note, l.label)), h("td", null, money(l.amount)));
                 }))),
               h("div", { className: "ad-row" },
                 h(A.Button, { variant: "accent", icon: "gavel", onClick: function () { p.nav("request"); } }, "Request this car"),
-                wa ? h(A.Button, { variant: "secondary", icon: "whatsapp", href: wa, target: "_blank", rel: "noopener" }, "Confirm on WhatsApp") : null)),
-            h("p", { className: "ad-small ad-muted" }, (cfg.note || "") + (asOf ? " Rates as of " + asOf + "." : "")))),
+                wa ? h(A.Button, { variant: "secondary", icon: "whatsapp", href: wa, target: "_blank", rel: "noopener" }, "Confirm on WhatsApp") : null)) : null,
+            h("p", { className: "ad-small ad-muted" }, (cfg.note || "") + (asOf ? " Duty rates as of " + asOf + "." : "") + (live ? " Exchange rate updated daily (" + fx.source + "); your bank's TT selling rate may differ slightly." : "")))),
         h(CTA, { title: "Want an exact figure?", text: "Send us the auction lot or the car you want and we'll confirm the landed cost before you open an LC." },
           h(A.Button, { variant: "accent", size: "l", icon: "gavel", onClick: function () { p.nav("request"); } }, "Request a bid"),
           h(A.Button, { variant: "secondary", size: "l", onClick: function () { p.nav("buy"); } }, "How buying works"))));

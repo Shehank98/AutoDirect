@@ -1491,9 +1491,25 @@ button.ad-bside__it:focus-visible { outline: 2px solid var(--focus); outline-off
 
 .ad-input--s { padding: 6px 8px; min-height: 34px; min-width: 84px; font-variant-numeric: tabular-nums; }
 
-.ad-duty__rate { display: flex; flex-wrap: wrap; width: 100%; }
-.ad-duty__rate button { flex: 1 1 auto; width: auto; height: auto; min-height: 44px; padding: 8px 12px; font: inherit; font-size: 14px; }
 
 .ad-livediag { margin-top: 12px; padding: 10px 14px; border: 1px dashed var(--line-strong); border-radius: 12px; background: var(--surface-100); font-size: 13px; }
 .ad-livediag summary { cursor: pointer; font-weight: 600; }
 .ad-livediag ul { margin: 8px 0; padding-left: 18px; display: grid; gap: 2px; overflow-wrap: anywhere; }
+
+/* Duty calculator, simpler layout */
+.ad-duty__res { display: grid; gap: 14px; align-content: start; }
+.ad-duty__cif { display: grid; grid-template-columns: minmax(120px, 2fr) minmax(0, 3fr); gap: 12px; }
+.ad-duty__rate { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: -4px; }
+.ad-duty__rate p { margin: 0; }
+.ad-duty__rate .ad-field { flex: 1 1 200px; }
+.ad-duty__cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ad-duty__card { gap: 4px; padding: 16px; }
+.ad-duty__card b { font-size: 20px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.ad-duty__card.is-total b { font-size: clamp(22px, 3vw, 28px); color: var(--brand, inherit); }
+.ad-duty__card.is-note p { margin: 0; line-height: 1.45; }
+.ad-duty__table th { display: flex; align-items: center; gap: 6px; }
+.ad-tip { position: relative; display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--surface-100); color: var(--ink-muted); font: 600 11px/1 var(--font-sans, inherit); cursor: help; flex: none; }
+.ad-tip::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); width: max-content; max-width: 240px; padding: 7px 10px; border-radius: 8px; background: var(--ink); color: var(--surface-200); font-weight: 500; font-size: 12px; line-height: 1.4; text-align: left; white-space: normal; opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 5; }
+.ad-tip:hover::after, .ad-tip:focus-visible::after, .ad-tip:focus::after { opacity: 1; }
+@media (max-width: 560px) { .ad-tip::after { left: 0; transform: none; max-width: 200px; } }
+@media (max-width: 420px) { .ad-duty__cards { grid-template-columns: minmax(0, 1fr); } }

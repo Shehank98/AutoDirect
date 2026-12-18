@@ -118,3 +118,8 @@ For the search filters to work, give the proxy its own web address that points a
 custom domain `live.yourdomain.com` added to the Railway service) and set `LIVE_PROXY_ORIGIN=https://live.yourdomain.com`.
 The auction pages then share that origin, so their result frames can talk to each other, while staying cut off from this
 site's own storage and sign-in. That address serves only the proxy.
+
+## Duty calculator exchange rate
+
+`/api/fx` gives rupees per JPY and USD from open.er-api.com (free, no key, updated daily), fetched at most once an hour
+and shared by all visitors. If the service cannot be reached, the rates in Admin > Website > Duty calculator are used.
