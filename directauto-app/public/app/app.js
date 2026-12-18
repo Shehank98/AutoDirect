@@ -397,7 +397,7 @@
             h("aside", { className: "ad-duty__disc", "aria-label": "Disclaimer" },
               h("b", null, h(A.Icon, { name: "info", size: 15 }), "Disclaimer"),
               h("p", null, cfg.note),
-              h("p", { className: "ad-muted" }, (asOf ? "Duty rates as of " + asOf + ". " : "") + (live ? "Exchange rate updated daily (" + fx.source + "); your bank\u2019s TT selling rate may differ slightly." : "Exchange rate set by Direct Auto.") + " Please treat this as an estimate, as Customs applies its own weekly published exchange rates at the time of assessment.")))),
+              h("p", { className: "ad-muted" }, (asOf ? "Duty rates as of " + asOf + ". " : "") + (live ? "Exchange rate updated daily; your bank\u2019s TT selling rate may differ slightly." : "Exchange rate set by Direct Auto.") + " Please treat this as an estimate, as Customs applies its own weekly published exchange rates at the time of assessment.")))),
         h(CTA, { title: "Want an exact figure?", text: "Send us the auction lot or the car you want and we'll confirm the landed cost before you open an LC." },
           h(A.Button, { variant: "accent", size: "l", icon: "gavel", onClick: function () { p.nav("request"); } }, "Request a bid"),
           h(A.Button, { variant: "secondary", size: "l", onClick: function () { p.nav("buy"); } }, "How buying works"))));
