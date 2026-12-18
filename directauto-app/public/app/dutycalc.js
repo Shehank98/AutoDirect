@@ -33,7 +33,7 @@
     vatRate: 18,          // % of the VAT base
     ssclRate: 2.5,        // % of the VAT base
     vatUplift: 10,        // VAT base starts from CIF plus this %
-    ssclInVatBase: true,  // VAT is charged on CIF + 10% + customs + excise + SSCL (as taxcal.lk); PiXAMP's examples leave SSCL out
+    ssclInVatBase: false, // VAT and SSCL are both charged on (CIF + 10%) + CID + SUR + XID; SSCL is not part of the VAT base
     vel: 15000,           // Vehicle Entitlement Levy (LKR)
     customsFees: 4000,    // COM / EXM / SEL fixed charges (LKR)
     fx: { JPY: 2.05, USD: 300 },        // LKR for 1 unit; visitors can change it on the page

@@ -595,7 +595,7 @@
           h(A.TextField, { label: "Rates as of", type: "date", value: f.asOf, onChange: val("asOf") })),
         h(A.Switch, { label: "Charge the customs duty surcharge", checked: f.surchargeOn, onChange: val("surchargeOn") }),
         h(A.Switch, { label: "Add SSCL to the amount VAT is charged on", checked: !!f.ssclInVatBase, onChange: val("ssclInVatBase") }),
-        h("p", { className: "ad-small ad-muted" }, "On (standard): VAT is 18% of CIF + 10% + customs duty + excise + SSCL, as taxcal.lk works it out. Off leaves SSCL out of that base, as PiXAMP\u2019s examples do."),
+        h("p", { className: "ad-small ad-muted" }, "Off (standard): VAT and SSCL are both worked out on (CIF + 10%) + customs duty + surcharge + excise, and both are added. On also adds SSCL into the amount VAT is charged on (as taxcal.lk does)."),
         h(A.TextField, { label: "Other charges card (text only, no amounts)", multiline: true, rows: 2, value: f.otherCharges || "", onChange: val("otherCharges"), hint: "Shown in the fourth card, so visitors know there are costs the total does not include. Leave empty for the standard text." }),
         h(A.TextField, { label: "Disclaimer", multiline: true, rows: 4, value: f.note, onChange: val("note"), hint: "Shown under the calculator. Leave empty for the standard disclaimer." })),
       h(Card, { title: "Exchange rates and other costs", text: "Today\u2019s rates shown on the page (visitors can also enter their own), and the costs added when a visitor switches on bank, clearing and port costs." },

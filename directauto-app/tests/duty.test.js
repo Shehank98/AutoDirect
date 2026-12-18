@@ -37,10 +37,9 @@ test('clean() keeps bands sorted with one open-ended band last and survives bad 
   assert.strictEqual(c.vatRate, 18);
 });
 
-test('standard rates put SSCL into the VAT base (as taxcal.lk)', () => {
-  const std = D.clean({});
-  assert.strictEqual(std.ssclInVatBase, true);
-  const on = D.calc(std, { price: 6500000, currency: 'LKR', type: 'electric', size: 80, age: 0 });
+test('standard rates keep SSCL out of the VAT base; the admin switch adds 18% of the SSCL to VAT', () => {
+  assert.strictEqual(D.clean({}).ssclInVatBase, false);
+  const on = D.calc(D.clean({ ssclInVatBase: true }), { price: 6500000, currency: 'LKR', type: 'electric', size: 80, age: 0 });
   const off = run('electric', 80, 0);
   const sscl = on.lines.find((l) => l.key === 'sscl').amount;
   // The only difference is 18% of the SSCL, added to VAT.
@@ -48,11 +47,18 @@ test('standard rates put SSCL into the VAT base (as taxcal.lk)', () => {
   assert.strictEqual(on.total - off.total, Math.round(sscl * 0.18));
 });
 
-test('matches the officer-style sheet: e-SMART 78 kW, CIF Rs 4,411,310, up to 1 year old', () => {
+test('assessment example: e-SMART 78 kW, CIF Rs 4,411,310, up to 1 year old (SSCL not in the VAT base)', () => {
   const r = D.calc(D.clean({}), { price: 4411310, currency: 'LKR', type: 'esmart', size: 78, age: 0 });
   const a = Object.fromEntries(r.lines.map((l) => [l.key, l.amount]));
-  assert.deepStrictEqual(a, { cif: 4411310, cid: 1323393, sur: 661696, xid: 3195660, lux: 0, vat: 1851124, sscl: 250830, fees: 19000 });
-  assert.strictEqual(r.gov, 7301703);
+  // VAT and SSCL share one base: (CIF + 10%) + CID + SUR + XID = Rs 10,033,190
+  assert.deepStrictEqual(a, { cif: 4411310, cid: 1323393, sur: 661696, xid: 3195660, lux: 0, vat: 1805974, sscl: 250830, fees: 19000 });
+  assert.strictEqual(r.gov, 7256553);
+  assert.strictEqual(r.total, 11667863);
+});
+
+test('with SSCL switched into the VAT base, the same car gives the earlier sheet figures', () => {
+  const r = D.calc(D.clean({ ssclInVatBase: true }), { price: 4411310, currency: 'LKR', type: 'esmart', size: 78, age: 0 });
+  assert.strictEqual(r.lines.find((l) => l.key === 'vat').amount, 1851124);
   assert.strictEqual(r.total, 11713013);
 });
 
