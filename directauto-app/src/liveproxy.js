@@ -216,6 +216,10 @@ function shim(token, c, host, cookies) {
 //    and the bridge stays off.
 const FRAME_BRIDGE = String.raw`<script>(function(){
 var P=__P__,H=__H__;
+// Is this the viewer's main page (its parent is our page, the top window)? Checked before "parent" is replaced below.
+var isMain=false;try{isMain=window.parent===window.top&&window.parent!==window;}catch(e){}
+if(isMain){try{window.top.postMessage({__daNav:1,url:location.href},"*");}catch(e){}
+  window.addEventListener("message",function(e){if(e.source===window.top&&e.data&&e.data.__daCmd==="back")history.back();});}
 var TRK=/(^|\/\/|\.)(googletagmanager\.com|google-analytics\.com|mc\.yandex\.ru|mc\.yandex\.com|connect\.facebook\.net|doubleclick\.net)/i,NOOP="data:text/javascript,";
 try{var sd=Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype,"src");Object.defineProperty(HTMLScriptElement.prototype,"src",{get:sd.get,set:function(v){sd.set.call(this,TRK.test(String(v))?NOOP:v);},configurable:true});}catch(e){}
 try{var sa2=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if(this.tagName==="SCRIPT"&&String(n).toLowerCase()==="src"&&TRK.test(String(v)))v=NOOP;return sa2.call(this,n,v);};}catch(e){}

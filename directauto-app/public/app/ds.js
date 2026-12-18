@@ -220,6 +220,7 @@
     "chevron-down": "M6 9l6 6 6-6",
     "chevron-left": "M15 6l-6 6 6 6",
     "chevron-right": "M9 6l6 6-6 6",
+    refresh: "M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7",
     gauge: "M4 17a8 8 0 1 1 16 0M12 17l4-5",
     fuel: "M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M4 20h11M5 10h9M14 8l3 2v7a1.5 1.5 0 0 0 3 0V9l-3-3",
     gear: "M6 5v14M12 5v14M18 5v7M6 12h12",
@@ -1131,6 +1132,25 @@
     }
     // Admin-only status box: what the viewer did in THIS browser (from messages the proxied pages send to this page),
     // plus the last problems the server saw. Lets an admin screenshot why the viewer is stuck.
+    // Back button: the viewer reports each page it opens; going back is done by the viewer itself (history.back) and
+    // only offered when it has a page to go back to, so it can never take the visitor off our page.
+    var hs = useState([]), navStack = hs[0], setNavStack = hs[1];
+    var frameRef = useRef(null);
+    useEffect(function () {
+      setNavStack([]);
+      function onNav(e) {
+        var d = e.data;
+        if (!d || d.__daNav !== 1 || typeof d.url !== "string" || !frameRef.current || e.source !== frameRef.current.contentWindow) return;
+        setNavStack(function (st) {
+          if (st.length && st[st.length - 1] === d.url) return st;                 // same page again (reload)
+          if (st.length > 1 && st[st.length - 2] === d.url) return st.slice(0, -1);  // went back
+          return st.concat([d.url]).slice(-60);
+        });
+      }
+      window.addEventListener("message", onNav);
+      return function () { window.removeEventListener("message", onNav); };
+    }, [tick]);
+    function goBack() { try { frameRef.current.contentWindow.postMessage({ __daCmd: "back" }, "*"); } catch (e) { /* frame gone */ } }
     var dg = useState([]), diag = dg[0], setDiag = dg[1];
     var t0r = useRef(Date.now());
     var ld = useState(null), loadedAt = ld[0], setLoadedAt = ld[1];
@@ -1161,13 +1181,14 @@
     return h("div", { className: "ad-live" },
       h("div", { className: "ad-live__bar" },
         h("span", { className: "ad-live__src" }, h("span", { className: "ad-pulse", "aria-hidden": true }), "Live Japan auctions"),
-        h("span", { className: "ad-row" },
-          viaProxy ? h("button", { type: "button", className: "ad-link ad-small", title: "Signs you out of the auction site in this viewer and starts again", onClick: freshSession }, "Start a fresh session") : null,
-          h("button", { type: "button", className: "ad-link ad-small", onClick: function () { setTick(tick + 1); } }, "Reload"))),
+        h("div", { className: "ad-live__tools" },
+          viaProxy ? h("button", { type: "button", className: "ad-live__btn", onClick: goBack, disabled: navStack.length < 2, "aria-label": "Back to the previous auction page" }, h(Icon, { name: "chevron-left", size: 16 }), "Back") : null,
+          h("button", { type: "button", className: "ad-live__btn", onClick: function () { setTick(tick + 1); }, "aria-label": "Reload the auction viewer" }, h(Icon, { name: "refresh", size: 15 }), "Reload"),
+          viaProxy ? h("button", { type: "button", className: "ad-live__btn is-quiet", title: "Signs you out of the auction site in this viewer and starts again", onClick: freshSession }, h("span", { className: "ad-hide-sm" }, "Start a "), "Fresh session") : null)),
       p.hint ? h("p", { className: "ad-live__hint" }, h(Icon, { name: "info", size: 16 }), p.hint) : null,
       h("div", { className: "ad-live__frame", style: { "--live-top": crop("liveCropTop"), "--live-bottom": crop("liveCropBottom"), "--live-left": crop("liveCropLeft"), "--live-right": crop("liveCropRight") } },
         loading ? h("div", { className: "ad-live__loading", role: "status" }, h("span", { className: "ad-spinner", "aria-hidden": true }), "Loading the auction viewer…") : null,
-        h("iframe", { key: tick, src: url, title: "Live Japan car auctions", loading: "eager", onLoad: function () { setLoading(false); if (p.admin) setLoadedAt(Date.now()); }, referrerPolicy: "no-referrer-when-downgrade",
+        h("iframe", { key: tick, ref: frameRef, src: url, title: "Live Japan car auctions", loading: "eager", onLoad: function () { setLoading(false); if (p.admin) setLoadedAt(Date.now()); }, referrerPolicy: "no-referrer-when-downgrade",
           sandbox: viaProxy ? (ownOrigin ? "allow-scripts allow-forms allow-downloads allow-same-origin" : "allow-scripts allow-forms allow-downloads") : "allow-scripts allow-forms allow-same-origin allow-downloads", allow: "fullscreen" })),
       p.admin ? h("details", { className: "ad-livediag", open: true },
         h("summary", null, "Viewer status (only admins see this)"),
