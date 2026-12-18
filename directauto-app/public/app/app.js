@@ -630,8 +630,13 @@
   function ThemeToggle() {
     var saved = store("ad-theme");
     var s = useState(document.documentElement.getAttribute("data-theme") || saved || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")), t = s[0], setT = s[1];
-    useEffect(function () { document.documentElement.setAttribute("data-theme", t); }, []);
-    function flip() { var n = t === "dark" ? "light" : "dark"; document.documentElement.setAttribute("data-theme", n); store("ad-theme", n); setT(n); }
+    useEffect(function () {
+      document.documentElement.setAttribute("data-theme", t);
+      function sync(e) { setT(e.detail); }
+      window.addEventListener("ad-theme", sync);
+      return function () { window.removeEventListener("ad-theme", sync); };
+    }, []);
+    function flip() { var n = t === "dark" ? "light" : "dark"; document.documentElement.setAttribute("data-theme", n); store("ad-theme", n); setT(n); try { window.dispatchEvent(new CustomEvent("ad-theme", { detail: n })); } catch (e) { /* old browser */ } }
     return h("button", { type: "button", className: "ad-themebtn", onClick: flip, "aria-label": "Switch to " + (t === "dark" ? "daylight" : "night auction") + " theme" },
       h("span", { className: "ad-themebtn__dot", "aria-hidden": true }), t === "dark" ? "Night auction" : "Daylight");
   }

@@ -1517,3 +1517,17 @@ button.ad-bside__it:focus-visible { outline: 2px solid var(--focus); outline-off
 .ad-duty__disc { display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--line); border-left: 4px solid var(--accent, var(--line-strong)); border-radius: 12px; background: var(--surface-100); font-size: 13px; line-height: 1.5; }
 .ad-duty__disc b { display: inline-flex; align-items: center; gap: 6px; }
 .ad-duty__disc p { margin: 0; }
+
+/* Phones and tablets: text fields and dropdowns at 16px, so iPhones do not zoom the page in when one is tapped. */
+@media (max-width: 900px), (pointer: coarse) {
+  .ad-input, select.ad-input, textarea.ad-input, .ad-select__btn, #ad-ft-email, .ad-input.ad-mono, .ad-stock__sort .ad-input { font-size: 16px; }
+}
+
+.ad-menu-open .ad-wafab, .ad-menu-open .ad-themebtn { display: none; }
+
+/* Phones: the theme switch lives in the menu instead of floating over the page and its forms. */
+.ad-nav__theme { display: none; }
+@media (max-width: 640px) {
+  .ad-themebtn { display: none; }
+  .ad-nav__links.is-open .ad-nav__theme { display: inline-flex; align-items: center; gap: 10px; margin-top: 8px; border-radius: 0; border-top: 1px solid var(--line); padding-top: 18px; color: var(--ink-muted); background: none; border-left: 0; border-right: 0; border-bottom: 0; font: inherit; text-align: left; cursor: pointer; }
+}

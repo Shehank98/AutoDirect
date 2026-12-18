@@ -533,6 +533,13 @@
       h(p.h1 ? "h1" : "h3", { className: "ad-h3" }, p.title), p.text ? h("p", { className: "ad-muted" }, p.text) : null, p.children);
   }
 
+  // Light / dark theme switch, shared by the floating button and the phone menu (kept in step with an "ad-theme" event).
+  function flipTheme() {
+    var n = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", n);
+    try { localStorage.setItem("ad-theme", JSON.stringify(n)); } catch (e) { /* storage blocked */ }
+    try { window.dispatchEvent(new CustomEvent("ad-theme", { detail: n })); } catch (e) { /* old browser */ }
+  }
   /* ---------- SiteHeader ---------- */
   var NAV = [
     { id: "home", label: "Home" },
@@ -551,6 +558,10 @@
   function SiteHeader(p) {
     var st = useState(false), open = st[0], setOpen = st[1];
     var sm = useState(null), menu = sm[0], setMenu = sm[1];
+    // While the phone menu is open, the floating WhatsApp and theme buttons are hidden so they don't cover menu items.
+    var tt = useState(0), setThemeTick = tt[1];   // redraw the menu's theme switch label when the theme changes
+    useEffect(function () { function f() { setThemeTick(function (x) { return x + 1; }); } window.addEventListener("ad-theme", f); return function () { window.removeEventListener("ad-theme", f); }; }, []);
+    useEffect(function () { document.documentElement.classList.toggle("ad-menu-open", open); return function () { document.documentElement.classList.remove("ad-menu-open"); }; }, [open]);
     var ref = useRef(null);
     useOutside(ref, R.useCallback(function () { setMenu(null); }, []));
     var active = p.active || "home";
@@ -578,7 +589,8 @@
             }
             return h("a", { key: n.id, href: HREF(n.id), className: cx("ad-nav__link", isActive && "is-active"), "aria-current": isActive ? "page" : undefined, onClick: go(n.id) },
               n.live ? h("span", { className: "ad-pulse", "aria-hidden": true }) : null, n.label);
-          })),
+          }).concat(open ? [h("button", { key: "theme", type: "button", className: "ad-nav__link ad-nav__theme", onClick: flipTheme },
+            h("span", { className: "ad-themebtn__dot", "aria-hidden": true }), document.documentElement.getAttribute("data-theme") === "dark" ? "Switch to daylight theme" : "Switch to night auction theme")] : [])),
         h("div", { className: "ad-nav__actions" },
           h("a", { href: HREF("compare"), className: "ad-nav__icon", "aria-label": "Compare list, " + (p.compareCount || 0) + " vehicles", onClick: go("compare") },
             h(Icon, { name: "compare" }), p.compareCount ? h("span", { className: "ad-count" }, p.compareCount) : null),
