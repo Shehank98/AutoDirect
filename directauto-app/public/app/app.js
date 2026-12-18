@@ -363,7 +363,9 @@
             h(A.SelectField, { label: "Fuel type", value: type.id, onChange: set("type"), options: cfg.types.map(function (t) { return { value: t.id, label: t.label }; }) }),
             h("div", { className: "ad-duty__cif" },
               h(A.SelectField, { label: "Currency", value: f.currency, onChange: set("currency"), options: [{ value: "JPY", label: "JPY (yen)" }, { value: "USD", label: "USD (dollar)" }, { value: "LKR", label: "LKR (rupee)" }] }),
-              h(A.TextField, { label: "CIF value", inputMode: "decimal", value: f.price, onChange: function (e) { setF(Object.assign({}, f, { price: commas(e.target.value) })); }, placeholder: f.currency === "JPY" ? "2,750,000" : f.currency === "USD" ? "18,500" : "5,600,000" })),
+              h(A.TextField, { label: "CIF value (" + f.currency + ")", inputMode: "decimal", value: f.price, onChange: function (e) { setF(Object.assign({}, f, { price: commas(e.target.value) })); }, placeholder: f.currency === "JPY" ? "2,750,000" : f.currency === "USD" ? "18,500" : "5,600,000",
+                // Shows the rupee value as you type, so a price entered in the wrong currency is obvious at once.
+                hint: f.currency !== "LKR" && parseFloat(String(f.price).replace(/,/g, "")) > 0 && parseFloat(rate) > 0 ? "= " + money(parseFloat(String(f.price).replace(/,/g, "")) * parseFloat(rate)) + " in rupees" : null })),
             f.currency === "LKR" ? null : h("div", { className: "ad-duty__rate" },
               f.ownRate
                 ? h(A.TextField, { label: "Your rate: Rs for 1 " + f.currency, inputMode: "decimal", value: f.rate, onChange: set("rate"), autoFocus: true })
