@@ -1554,3 +1554,8 @@ button.ad-bside__it:focus-visible { outline: 2px solid var(--focus); outline-off
 .ad-collapse[open] > summary svg { transform: rotate(180deg); }
 .ad-collapse__t { display: grid; gap: 2px; }
 .ad-collapse:not([open]) { gap: 0; }
+
+/* WhatsApp green button (same green as the floating WhatsApp button) */
+.ad-btn-wa, .ad-btn-wa:visited { background: #25d366; border-color: #25d366; color: #fff; }
+.ad-btn-wa:hover { background: #1ebe5a; border-color: #1ebe5a; color: #fff; }
+.ad-btn-wa:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }

@@ -393,7 +393,7 @@
                   h("tr", { key: "total", className: "is-sum is-total" }, h("th", { scope: "row" }, h("span", null, "Total Landed Cost"), tip("CIF + Total Payable Duties & Taxes", "Total Landed Cost")), h("td", null, money(res.total)))
                 ]))),
               h("div", { className: "ad-row" },
-                wa ? h(A.Button, { variant: "secondary", icon: "whatsapp", href: wa, target: "_blank", rel: "noopener" }, "Confirm on WhatsApp") : null)) : null,
+                wa ? h(A.Button, { variant: "secondary", className: "ad-btn-wa", icon: "whatsapp", href: wa, target: "_blank", rel: "noopener" }, "Confirm on WhatsApp") : null)) : null,
             h("aside", { className: "ad-duty__disc", "aria-label": "Disclaimer" },
               h("b", null, h(A.Icon, { name: "info", size: 15 }), "Disclaimer"),
               h("p", null, cfg.note),
