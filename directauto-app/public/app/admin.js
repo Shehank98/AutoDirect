@@ -607,7 +607,13 @@
           numField("Clearing and port handling (Rs)", "clearing"),
           numField("Direct Auto service fee (Rs)", "serviceFee", "Shown only when more than 0."))),
       f.types.map(function (t, ti) {
-        return h(Card, { key: t.id, title: "Excise: " + t.label, text: "Rupees per " + t.unit + " for each size band and age. Leave \u201cUp to\u201d empty on the last band for \u201cand above\u201d. Leave an age empty if cars of that age can't be imported." },
+        // Collapsed by default to save space; the summary line shows what is inside.
+        return h("details", { key: t.id, className: "ad-card ad-collapse" },
+          h("summary", null,
+            h("span", { className: "ad-collapse__t" }, h("b", null, "Excise: " + t.label),
+              h("span", { className: "ad-small ad-muted" }, t.bands.length + " band" + (t.bands.length === 1 ? "" : "s") + " \u00b7 Rs per " + t.unit + " \u00b7 luxury tax " + t.luxRate + "% above Rs " + Number(t.luxThreshold || 0).toLocaleString("en-US"))),
+            h(A.Icon, { name: "chevron-down", size: 18 })),
+          h("p", { className: "ad-small ad-muted" }, "Rupees per " + t.unit + " for each size band and age. Leave \u201cUp to\u201d empty on the last band for \u201cand above\u201d. Leave an age empty if cars of that age can't be imported."),
           h("div", { className: "ad-fgrid" },
             numField("Luxury tax threshold (Rs of CIF)", "types." + ti + ".luxThreshold"),
             numField("Luxury tax rate (% of the part above)", "types." + ti + ".luxRate")),

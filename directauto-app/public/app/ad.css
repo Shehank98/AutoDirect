@@ -1546,3 +1546,11 @@ button.ad-bside__it:focus-visible { outline: 2px solid var(--focus); outline-off
 
 .ad-duty__table tr.is-sum th, .ad-duty__table tr.is-sum td { font-weight: 700; border-top: 2px solid var(--line-strong); }
 .ad-duty__table tr.is-total td { color: var(--brand, inherit); font-size: 17px; }
+
+/* Collapsible admin card (duty calculator excise tables) */
+.ad-collapse > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+.ad-collapse > summary::-webkit-details-marker { display: none; }
+.ad-collapse > summary svg { transition: transform .2s; flex: none; color: var(--ink-muted); }
+.ad-collapse[open] > summary svg { transform: rotate(180deg); }
+.ad-collapse__t { display: grid; gap: 2px; }
+.ad-collapse:not([open]) { gap: 0; }
