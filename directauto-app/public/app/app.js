@@ -375,16 +375,19 @@
             started && !res.ok ? h("p", { className: "ad-field__error", role: "alert" }, res.error) : null),
           h("div", { className: "ad-duty__res", "aria-live": "polite" },
             h("div", { className: "ad-duty__cards" },
-              h("div", { className: "ad-card ad-duty__card is-total" }, h("span", { className: "ad-small ad-muted" }, "Estimated landed cost"), h("b", null, ready ? money(res.total) : "Rs -")),
-              h("div", { className: "ad-card ad-duty__card" }, h("span", { className: "ad-small ad-muted" }, "Car (CIF)"), h("b", null, ready ? money(res.cif) : "Rs -")),
-              h("div", { className: "ad-card ad-duty__card" }, h("span", { className: "ad-small ad-muted" }, "Taxes and levies"), h("b", null, ready ? money(res.gov) : "Rs -")),
+              h("div", { className: "ad-card ad-duty__card is-total" }, h("span", { className: "ad-small ad-muted" }, "Total Landed Cost"), h("b", null, ready ? money(res.total) : "Rs -")),
+              h("div", { className: "ad-card ad-duty__card" }, h("span", { className: "ad-small ad-muted" }, "CIF value"), h("b", null, ready ? money(res.cif) : "Rs -")),
+              h("div", { className: "ad-card ad-duty__card" }, h("span", { className: "ad-small ad-muted" }, "Total Payable Duties & Taxes"), h("b", null, ready ? money(res.gov) : "Rs -")),
               h("div", { className: "ad-card ad-duty__card is-note" }, h("span", { className: "ad-small ad-muted" }, "Other charges (not included)"),
                 h("p", { className: "ad-small" }, cfg.otherCharges || "Bank and LC charges, clearing agent, port handling and vehicle registration. Ask us for a full quote."))),
             ready ? h("div", { className: "ad-card" },
               h("table", { className: "ad-duty__table" },
                 h("tbody", null, res.lines.map(function (l) {
                   return h("tr", { key: l.key }, h("th", { scope: "row" }, h("span", null, l.label), tip(l.note, l.label)), h("td", null, money(l.amount)));
-                }))),
+                }).concat([
+                  h("tr", { key: "gov", className: "is-sum" }, h("th", { scope: "row" }, h("span", null, "Total Payable Duties & Taxes"), tip("Sum of all duties, taxes and fees", "Total Payable Duties & Taxes")), h("td", null, money(res.gov))),
+                  h("tr", { key: "total", className: "is-sum is-total" }, h("th", { scope: "row" }, h("span", null, "Total Landed Cost"), tip("CIF + Total Payable Duties & Taxes", "Total Landed Cost")), h("td", null, money(res.total)))
+                ]))),
               h("div", { className: "ad-row" },
                 h(A.Button, { variant: "accent", icon: "gavel", onClick: function () { p.nav("request"); } }, "Request this car"),
                 wa ? h(A.Button, { variant: "secondary", icon: "whatsapp", href: wa, target: "_blank", rel: "noopener" }, "Confirm on WhatsApp") : null)) : null,

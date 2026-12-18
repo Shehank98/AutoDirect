@@ -47,3 +47,23 @@ test('standard rates put SSCL into the VAT base (as taxcal.lk)', () => {
   assert.strictEqual(on.lines.find((l) => l.key === 'vat').amount - off.lines.find((l) => l.key === 'vat').amount, Math.round(sscl * 0.18));
   assert.strictEqual(on.total - off.total, Math.round(sscl * 0.18));
 });
+
+test('matches the officer-style sheet: e-SMART 78 kW, CIF Rs 4,411,310, up to 1 year old', () => {
+  const r = D.calc(D.clean({}), { price: 4411310, currency: 'LKR', type: 'esmart', size: 78, age: 0 });
+  const a = Object.fromEntries(r.lines.map((l) => [l.key, l.amount]));
+  assert.deepStrictEqual(a, { cif: 4411310, cid: 1323393, sur: 661696, xid: 3195660, lux: 0, vat: 1851124, sscl: 250830, fees: 19000 });
+  assert.strictEqual(r.gov, 7301703);
+  assert.strictEqual(r.total, 11713013);
+});
+
+test('the breakdown always adds up to the totals', () => {
+  const c = D.clean({});
+  for (const [type, size] of [['petrol', 1496], ['diesel', 2755], ['hybrid', 1496], ['dhybrid', 1998], ['esmart', 78], ['electric', 110]]) {
+    for (const price of [1234567, 2750000, 9999999]) {
+      const r = D.calc(c, { price, currency: 'JPY', rate: 2.0615, type, size, age: 1 });
+      const gov = r.lines.filter((l) => l.key !== 'cif').reduce((s, l) => s + l.amount, 0);
+      assert.strictEqual(r.gov, gov);
+      assert.strictEqual(r.total, r.cif + r.gov);
+    }
+  }
+});

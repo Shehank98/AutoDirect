@@ -138,35 +138,38 @@
     var band = t.bands.filter(function (b) { return b.to == null || size <= b.to; })[0];
     var perUnit = band ? band.rates[age] : null;
     if (perUnit == null) return { ok: false, error: "There is no excise rate for this age in the " + t.label + " table. Cars of this age may not be allowed to be imported." };
-    var excise = Math.max(size * perUnit, band.min || 0);
-
-    var cid = cif * c.cidRate / 100;
-    var sur = c.surchargeOn ? cid * c.surchargeRate / 100 : 0;
-    var lux = cif > t.luxThreshold ? (cif - t.luxThreshold) * t.luxRate / 100 : 0;
+    // Whole rupees per line; an exact half goes to the even rupee (661,696.50 -> 661,696), as in official worked sheets.
+    function r(x) { var f = Math.floor(x), d = x - f; if (Math.abs(d - 0.5) < 1e-7) return f % 2 === 0 ? f : f + 1; return Math.round(x); }
+    // Each line is worked out from the rounded lines before it, the way an assessment sheet is filled in.
+    cif = r(cif);
+    var excise = r(Math.max(size * perUnit, band.min || 0));
+    var cid = r(cif * c.cidRate / 100);
+    var sur = c.surchargeOn ? r(cid * c.surchargeRate / 100) : 0;
+    var lux = cif > t.luxThreshold ? r((cif - t.luxThreshold) * t.luxRate / 100) : 0;
     var base = cif * (1 + c.vatUplift / 100) + cid + sur + excise;
-    var sscl = base * c.ssclRate / 100, vat = (base + (c.ssclInVatBase ? sscl : 0)) * c.vatRate / 100;
+    var sscl = r(base * c.ssclRate / 100), vat = r((base + (c.ssclInVatBase ? sscl : 0)) * c.vatRate / 100);
     var fees = c.vel + c.customsFees;
-    var gov = cid + sur + excise + lux + vat + sscl + fees;
 
-    var bank = i.extras ? cif * c.bankPct / 100 : 0, clearing = i.extras ? c.clearing : 0, service = i.extras ? c.serviceFee : 0;
-    var other = bank + clearing + service;
-    function r(x) { return Math.round(x); }
+    var bank = i.extras ? r(cif * c.bankPct / 100) : 0, clearing = i.extras ? c.clearing : 0, service = i.extras ? c.serviceFee : 0;
     var perText = perUnit.toLocaleString("en-US") + " per " + t.unit + (band.min && excise === band.min ? " (minimum " + band.min.toLocaleString("en-US") + " applies)" : "");
     var lines = [
       { key: "cif", label: "CIF value in rupees", amount: r(cif), note: fob ? "Your price plus about " + c.freightJPY.toLocaleString("en-US") + " JPY freight and insurance" : "Cost, insurance and freight" },
-      { key: "cid", label: "Customs import duty", amount: r(cid), note: c.cidRate + "% of CIF" },
-      { key: "sur", label: "Customs duty surcharge", amount: r(sur), note: c.surchargeOn ? c.surchargeRate + "% of the customs duty" : "Not charged at the moment" },
-      { key: "xid", label: "Excise duty", amount: r(excise), note: size.toLocaleString("en-US") + " " + t.unit + " × Rs " + perText },
-      { key: "lux", label: "Luxury tax", amount: r(lux), note: lux ? t.luxRate + "% of the CIF above Rs " + t.luxThreshold.toLocaleString("en-US") : "CIF is under Rs " + t.luxThreshold.toLocaleString("en-US") },
-      { key: "vat", label: "VAT", amount: r(vat), note: c.vatRate + "% of (CIF + " + c.vatUplift + "%) + customs duty + excise" + (c.ssclInVatBase ? " + SSCL" : "") },
-      { key: "sscl", label: "SSCL", amount: r(sscl), note: c.ssclRate + "% on the same base as VAT" },
+      { key: "cid", label: "Customs Import Duty (CID)", amount: r(cid), note: c.cidRate + "% of CIF" },
+      { key: "sur", label: "Customs Duty Surcharge (SUR)", amount: r(sur), note: c.surchargeOn ? c.surchargeRate + "% of the customs duty" : "Not charged at the moment" },
+      { key: "xid", label: "Excise Duty (XID)", amount: r(excise), note: size.toLocaleString("en-US") + " " + t.unit + " × Rs " + perText },
+      { key: "lux", label: "Luxury Tax (LXT)", amount: r(lux), note: lux ? t.luxRate + "% of the CIF above Rs " + t.luxThreshold.toLocaleString("en-US") : "CIF is under Rs " + t.luxThreshold.toLocaleString("en-US") },
+      { key: "vat", label: "VAT", amount: r(vat), note: c.vatRate + "% of (CIF + " + c.vatUplift + "%) + CID + SUR + XID" + (c.ssclInVatBase ? " + SSCL" : "") },
+      { key: "sscl", label: "SSCL", amount: r(sscl), note: c.ssclRate + "% of (CIF + " + c.vatUplift + "%) + CID + SUR + XID" },
       { key: "fees", label: "Entitlement levy and customs fees", amount: r(fees), note: "Fixed charges" }
     ];
     if (i.extras) lines.push(
       { key: "bank", label: "Bank and LC charges", amount: r(bank), note: "About " + c.bankPct + "% of CIF", extra: true },
       { key: "clearing", label: "Clearing and port handling", amount: r(clearing), note: "Typical clearing agent cost", extra: true });
     if (i.extras && service) lines.push({ key: "service", label: "Direct Auto service fee", amount: r(service), note: "", extra: true });
-    return { ok: true, type: t, cif: r(cif), gov: r(gov), other: r(other), total: r(cif + gov + other), lines: lines };
+    // Totals are the sums of the rounded lines, so the breakdown always adds up exactly.
+    var sum = function (keys) { return lines.filter(function (l) { return keys.indexOf(l.key) >= 0; }).reduce(function (a, l) { return a + l.amount; }, 0); };
+    var govR = sum(["cid", "sur", "xid", "lux", "vat", "sscl", "fees"]), otherR = sum(["bank", "clearing", "service"]), cifR = sum(["cif"]);
+    return { ok: true, type: t, cif: cifR, gov: govR, other: otherR, total: cifR + govR + otherR, lines: lines };
   }
 
   return { AGES: AGES, DEFAULTS: DEFAULTS, clean: clean, calc: calc };

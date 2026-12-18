@@ -1543,3 +1543,6 @@ button.ad-bside__it:focus-visible { outline: 2px solid var(--focus); outline-off
   .ad-live__tools { justify-content: space-between; }
   .ad-live__frame { height: calc(100svh - 110px); min-height: 480px; }
 }
+
+.ad-duty__table tr.is-sum th, .ad-duty__table tr.is-sum td { font-weight: 700; border-top: 2px solid var(--line-strong); }
+.ad-duty__table tr.is-total td { color: var(--brand, inherit); font-size: 17px; }
