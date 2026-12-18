@@ -25,7 +25,8 @@
 
   var DEFAULTS = {
     asOf: "2026-05-20",
-    note: "Estimate only. Duties change often by gazette, so please confirm with us before you open an LC.",
+    note: "This calculator gives an estimate only, based on our reading of the current Sri Lanka Customs rates and gazettes. Duties, levies and exchange rates change often, so the amount you pay may differ. Please confirm the final cost with us or Sri Lanka Customs before you open an LC. Direct Auto is not liable for decisions made on this estimate.",
+    otherCharges: "Bank and LC charges, clearing agent, port handling and vehicle registration. Ask us for a full quote.",
     cidRate: 30,          // Customs Import Duty, % of CIF
     surchargeRate: 50,    // surcharge, % of the customs duty
     surchargeOn: true,
@@ -79,7 +80,8 @@
     function money(v, def) { var n = num(v, def); return Math.min(Math.max(Math.round(n), 0), 1e12); }
     var out = {
       asOf: /^\d{4}-\d{2}-\d{2}$/.test(String(c.asOf || "")) ? c.asOf : d.asOf,
-      note: String(c.note == null ? d.note : c.note).slice(0, 400),
+      note: String(c.note == null || String(c.note).trim() === "" ? d.note : c.note).slice(0, 800),
+      otherCharges: String(c.otherCharges == null || String(c.otherCharges).trim() === "" ? d.otherCharges : c.otherCharges).slice(0, 300),
       cidRate: pct(c.cidRate, d.cidRate), surchargeRate: pct(c.surchargeRate, d.surchargeRate),
       surchargeOn: c.surchargeOn == null ? d.surchargeOn : c.surchargeOn === true || c.surchargeOn === "true",
       ssclInVatBase: c.ssclInVatBase == null ? d.ssclInVatBase : c.ssclInVatBase === true || c.ssclInVatBase === "true",

@@ -1513,3 +1513,7 @@ button.ad-bside__it:focus-visible { outline: 2px solid var(--focus); outline-off
 .ad-tip:hover::after, .ad-tip:focus-visible::after, .ad-tip:focus::after { opacity: 1; }
 @media (max-width: 560px) { .ad-tip::after { left: 0; transform: none; max-width: 200px; } }
 @media (max-width: 420px) { .ad-duty__cards { grid-template-columns: minmax(0, 1fr); } }
+
+.ad-duty__disc { display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--line); border-left: 4px solid var(--accent, var(--line-strong)); border-radius: 12px; background: var(--surface-100); font-size: 13px; line-height: 1.5; }
+.ad-duty__disc b { display: inline-flex; align-items: center; gap: 6px; }
+.ad-duty__disc p { margin: 0; }

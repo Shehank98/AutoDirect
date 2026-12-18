@@ -379,7 +379,7 @@
               h("div", { className: "ad-card ad-duty__card" }, h("span", { className: "ad-small ad-muted" }, "Car (CIF)"), h("b", null, ready ? money(res.cif) : "Rs -")),
               h("div", { className: "ad-card ad-duty__card" }, h("span", { className: "ad-small ad-muted" }, "Taxes and levies"), h("b", null, ready ? money(res.gov) : "Rs -")),
               h("div", { className: "ad-card ad-duty__card is-note" }, h("span", { className: "ad-small ad-muted" }, "Other charges (not included)"),
-                h("p", { className: "ad-small" }, A.T("dutyOtherCharges", "Bank and LC charges, clearing agent, port handling and vehicle registration. Ask us for a full quote.")))),
+                h("p", { className: "ad-small" }, cfg.otherCharges || "Bank and LC charges, clearing agent, port handling and vehicle registration. Ask us for a full quote."))),
             ready ? h("div", { className: "ad-card" },
               h("table", { className: "ad-duty__table" },
                 h("tbody", null, res.lines.map(function (l) {
@@ -388,7 +388,10 @@
               h("div", { className: "ad-row" },
                 h(A.Button, { variant: "accent", icon: "gavel", onClick: function () { p.nav("request"); } }, "Request this car"),
                 wa ? h(A.Button, { variant: "secondary", icon: "whatsapp", href: wa, target: "_blank", rel: "noopener" }, "Confirm on WhatsApp") : null)) : null,
-            h("p", { className: "ad-small ad-muted" }, (cfg.note || "") + (asOf ? " Duty rates as of " + asOf + "." : "") + (live ? " Exchange rate updated daily (" + fx.source + "); your bank's TT selling rate may differ slightly." : "")))),
+            h("aside", { className: "ad-duty__disc", "aria-label": "Disclaimer" },
+              h("b", null, h(A.Icon, { name: "info", size: 15 }), "Disclaimer"),
+              h("p", null, cfg.note),
+              h("p", { className: "ad-muted" }, (asOf ? "Duty rates as of " + asOf + ". " : "") + (live ? "Exchange rate updated daily (" + fx.source + "); your bank\u2019s TT selling rate may differ slightly." : "Exchange rate set by Direct Auto."))))),
         h(CTA, { title: "Want an exact figure?", text: "Send us the auction lot or the car you want and we'll confirm the landed cost before you open an LC." },
           h(A.Button, { variant: "accent", size: "l", icon: "gavel", onClick: function () { p.nav("request"); } }, "Request a bid"),
           h(A.Button, { variant: "secondary", size: "l", onClick: function () { p.nav("buy"); } }, "How buying works"))));
