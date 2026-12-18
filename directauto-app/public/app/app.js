@@ -350,7 +350,9 @@
     var started = String(f.price).trim() !== "" && String(f.size).trim() !== "";
     var ready = started && res.ok;
     var asOf = cfg.asOf ? new Date(cfg.asOf + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
-    var wa = A.site.whatsapp ? "https://wa.me/" + A.site.whatsapp + "?text=" + encodeURIComponent("Hi Direct Auto, I used the duty calculator: " + type.label + ", " + f.size + " " + type.unit + ", CIF " + f.price + " " + f.currency + ". Can you confirm the landed cost?") : null;
+    // e.g. "Hi Direct Auto, I used the duty calculator: e-SMART / e-POWER hybrid, 78 kW, CIF 2,082,968 JPY. Can you confirm the customs duty estimate?"
+    var sizeText = String(f.size).trim() ? Number(String(f.size).replace(/,/g, "")).toLocaleString("en-US") + " " + type.unit : "";
+    var wa = A.site.whatsapp ? "https://wa.me/" + A.site.whatsapp + "?text=" + encodeURIComponent("Hi Direct Auto, I used the duty calculator: " + type.label + (sizeText ? ", " + sizeText : "") + (String(f.price).trim() ? ", CIF " + f.price + " " + f.currency : "") + ". Can you confirm the customs duty estimate?") : null;
     // A "?" that shows its explanation on hover, keyboard focus or tap.
     function tip(text, about) { return text ? h("button", { type: "button", className: "ad-tip", "aria-label": "About " + about + ": " + text, "data-tip": text }, "?") : null; }
     var rateText = f.currency === "LKR" ? null : "Rs " + today + " per " + f.currency + (live ? " (live rate)" : "");
@@ -391,7 +393,6 @@
                   h("tr", { key: "total", className: "is-sum is-total" }, h("th", { scope: "row" }, h("span", null, "Total Landed Cost"), tip("CIF + Total Payable Duties & Taxes", "Total Landed Cost")), h("td", null, money(res.total)))
                 ]))),
               h("div", { className: "ad-row" },
-                h(A.Button, { variant: "accent", icon: "gavel", onClick: function () { p.nav("request"); } }, "Request this car"),
                 wa ? h(A.Button, { variant: "secondary", icon: "whatsapp", href: wa, target: "_blank", rel: "noopener" }, "Confirm on WhatsApp") : null)) : null,
             h("aside", { className: "ad-duty__disc", "aria-label": "Disclaimer" },
               h("b", null, h(A.Icon, { name: "info", size: 15 }), "Disclaimer"),
