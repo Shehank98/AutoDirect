@@ -342,8 +342,8 @@
     // Age only matters when the excise rates differ by age (electric and e-SMART with the standard rates).
     var ageMatters = type.bands.some(function (b) { return b.rates[0] !== b.rates[1] || b.rates[1] !== b.rates[2]; });
     // Today's rate: live from the server when it has one, otherwise the rate set in the admin.
-    var live = fx && fx.live && f.currency !== "LKR" && fx[f.currency] > 0;
-    var today = f.currency === "LKR" ? 1 : live ? fx[f.currency] : cfg.fx[f.currency];
+    var live = fx && fx.live && f.currency !== "LKR" && fx[f.currency] > 0 && (!fx.liveCodes || fx.liveCodes.indexOf(f.currency) >= 0);
+    var today = f.currency === "LKR" ? 1 : live ? fx[f.currency] : (cfg.fx[f.currency] || (fx && fx[f.currency]) || 0);
     var rate = f.currency === "LKR" ? 1 : f.ownRate && f.rate !== "" ? f.rate : today;
     var res = DC.calc(cfg, { price: f.price, currency: f.currency, rate: rate, basis: "CIF", type: type.id, size: f.size, age: ageMatters ? f.age : 1, extras: false });
     function money(n) { return "Rs " + Math.round(n).toLocaleString("en-US"); }
@@ -364,8 +364,8 @@
             h("h2", { className: "ad-h3" }, "Your car"),
             h(A.SelectField, { label: "Fuel type", value: type.id, onChange: set("type"), options: cfg.types.map(function (t) { return { value: t.id, label: t.label }; }) }),
             h("div", { className: "ad-duty__cif" },
-              h(A.SelectField, { label: "Currency", value: f.currency, onChange: set("currency"), options: [{ value: "JPY", label: "JPY (yen)" }, { value: "USD", label: "USD (dollar)" }, { value: "LKR", label: "LKR (rupee)" }] }),
-              h(A.TextField, { label: "CIF value (" + f.currency + ")", inputMode: "decimal", value: f.price, onChange: function (e) { setF(Object.assign({}, f, { price: commas(e.target.value) })); }, placeholder: f.currency === "JPY" ? "2,750,000" : f.currency === "USD" ? "18,500" : "5,600,000",
+              h(A.SelectField, { label: "Currency", value: f.currency, onChange: set("currency"), options: DC.CURRENCIES.map(function (k) { return { value: k.code, label: k.label }; }).concat([{ value: "LKR", label: "LKR (Sri Lankan rupee)" }]) }),
+              h(A.TextField, { label: "CIF value (" + f.currency + ")", inputMode: "decimal", value: f.price, onChange: function (e) { setF(Object.assign({}, f, { price: commas(e.target.value) })); }, placeholder: (DC.CURRENCIES.filter(function (k) { return k.code === f.currency; })[0] || { example: "5,600,000" }).example,
                 // Shows the rupee value as you type, so a price entered in the wrong currency is obvious at once.
                 hint: f.currency !== "LKR" && parseFloat(String(f.price).replace(/,/g, "")) > 0 && parseFloat(rate) > 0 ? "= " + money(parseFloat(String(f.price).replace(/,/g, "")) * parseFloat(rate)) + " in rupees" : null })),
             f.currency === "LKR" ? null : h("div", { className: "ad-duty__rate" },

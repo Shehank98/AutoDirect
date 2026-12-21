@@ -23,6 +23,16 @@
 
   function same(r) { return [r, r, r]; }
 
+  // Currencies a CIF price can be entered in (besides rupees). "lo"/"hi" are sanity limits for a live rate in rupees.
+  var CURRENCIES = [
+    { code: "JPY", label: "JPY (Japanese yen)", example: "2,750,000", lo: 0.5, hi: 20 },
+    { code: "USD", label: "USD (US dollar)", example: "18,500", lo: 50, hi: 2000 },
+    { code: "AUD", label: "AUD (Australian dollar)", example: "28,000", lo: 30, hi: 1500 },
+    { code: "GBP", label: "GBP (British pound)", example: "14,500", lo: 60, hi: 2500 },
+    { code: "EUR", label: "EUR (euro)", example: "17,000", lo: 50, hi: 2200 },
+    { code: "CNY", label: "CNY (Chinese yuan)", example: "125,000", lo: 5, hi: 300 }
+  ];
+
   var DEFAULTS = {
     asOf: "2026-05-20",
     note: "This calculator gives an estimate only, based on our reading of the current Sri Lanka Customs rates and gazettes. Duties, levies and exchange rates change often, so the amount you pay may differ. Please confirm the final cost with us or Sri Lanka Customs before you open an LC. Direct Auto is not liable for decisions made on this estimate.",
@@ -36,7 +46,7 @@
     ssclInVatBase: false, // VAT and SSCL are both charged on (CIF + 10%) + CID + SUR + XID; SSCL is not part of the VAT base
     vel: 15000,           // Vehicle Entitlement Levy (LKR)
     customsFees: 4000,    // COM / EXM / SEL fixed charges (LKR)
-    fx: { JPY: 2.05, USD: 300 },        // LKR for 1 unit; visitors can change it on the page
+    fx: { JPY: 2.06, USD: 333, AUD: 215.29, GBP: 426.08, EUR: 356.13, CNY: 49.67 },   // LKR for 1 unit (backup when the live rate is unavailable)
     freightJPY: 250000,   // freight and insurance added when a visitor enters an FOB price
     bankPct: 1,           // LC and bank charges, % of CIF (optional extra)
     clearing: 75000,      // clearing agent (optional extra, LKR)
@@ -87,7 +97,7 @@
       ssclInVatBase: c.ssclInVatBase == null ? d.ssclInVatBase : c.ssclInVatBase === true || c.ssclInVatBase === "true",
       vatRate: pct(c.vatRate, d.vatRate), ssclRate: pct(c.ssclRate, d.ssclRate), vatUplift: pct(c.vatUplift, d.vatUplift),
       vel: money(c.vel, d.vel), customsFees: money(c.customsFees, d.customsFees),
-      fx: { JPY: Math.max(num(c.fx && c.fx.JPY, d.fx.JPY), 0), USD: Math.max(num(c.fx && c.fx.USD, d.fx.USD), 0) },
+      fx: CURRENCIES.reduce(function (o, k) { o[k.code] = Math.max(num(c.fx && c.fx[k.code], d.fx[k.code]), 0); return o; }, {}),
       freightJPY: money(c.freightJPY, d.freightJPY), bankPct: pct(c.bankPct, d.bankPct),
       clearing: money(c.clearing, d.clearing), serviceFee: money(c.serviceFee, d.serviceFee),
       showExtras: c.showExtras === true || c.showExtras === "true",
@@ -125,7 +135,7 @@
     var c = config || DEFAULTS, i = input || {};
     var t = c.types.filter(function (x) { return x.id === i.type; })[0] || c.types[0];
     var price = num(i.price, 0), size = num(i.size, 0), age = [0, 1, 2].indexOf(Number(i.age)) >= 0 ? Number(i.age) : 1;
-    var cur = i.currency === "USD" || i.currency === "LKR" ? i.currency : "JPY";
+    var cur = i.currency === "LKR" || CURRENCIES.some(function (k) { return k.code === i.currency; }) ? i.currency : "JPY";
     var rate = cur === "LKR" ? 1 : num(i.rate, c.fx[cur]);
     if (price <= 0) return { ok: false, error: "Enter the car's price." };
     if (rate <= 0) return { ok: false, error: "Enter the exchange rate." };
@@ -172,5 +182,5 @@
     return { ok: true, type: t, cif: cifR, gov: govR, other: otherR, total: cifR + govR + otherR, lines: lines };
   }
 
-  return { AGES: AGES, DEFAULTS: DEFAULTS, clean: clean, calc: calc };
+  return { AGES: AGES, CURRENCIES: CURRENCIES, DEFAULTS: DEFAULTS, clean: clean, calc: calc };
 });

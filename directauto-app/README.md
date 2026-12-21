@@ -121,5 +121,5 @@ site's own storage and sign-in. That address serves only the proxy.
 
 ## Duty calculator exchange rate
 
-`/api/fx` gives rupees per JPY and USD from open.er-api.com (free, no key, updated daily), fetched at most once an hour
+`/api/fx` gives rupees per JPY, USD, AUD, GBP, EUR and CNY from open.er-api.com (free, no key, updated daily), fetched at most once an hour
 and shared by all visitors. If the service cannot be reached, the rates in Admin > Website > Duty calculator are used.

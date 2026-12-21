@@ -73,3 +73,14 @@ test('the breakdown always adds up to the totals', () => {
     }
   }
 });
+
+test('every listed currency converts at its rate; unknown currencies fall back to JPY', () => {
+  const c = D.clean({});
+  for (const k of D.CURRENCIES) {
+    const r = D.calc(c, { price: 10000, currency: k.code, rate: 123.45, type: 'petrol', size: 1496, age: 1 });
+    assert.strictEqual(r.cif, 1234500, k.code);
+    assert.ok(c.fx[k.code] > 0, k.code + ' has a backup rate');
+  }
+  const odd = D.calc(c, { price: 10000, currency: 'XYZ', type: 'petrol', size: 1496, age: 1 });
+  assert.strictEqual(odd.cif, Math.round(10000 * c.fx.JPY));
+});
