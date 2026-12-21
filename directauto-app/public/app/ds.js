@@ -1174,7 +1174,7 @@
       if (/^[a-f0-9]{32}$/.test(old) && window.fetch) fetch("/live-proxy/" + old + "/__reset", { method: "POST" }).then(done, done); else done();
     }
     // How much of the other site's top (menu, contact bar, red notice) and bottom (footer) to keep out of sight. Editable in Admin > Site details.
-    function crop(key) { var n = parseInt(SITE[key], 10); return isFinite(n) && n >= 0 && n <= 1200 ? n + "px" : undefined; }
+    function crop(key) { if (viaProxy) return "0px"; var n = parseInt(SITE[key], 10); return isFinite(n) && n >= 0 && n <= 1200 ? n + "px" : undefined; }
     // Never leave the spinner up if the third-party page is slow to report that it finished loading.
     useEffect(function () { setLoading(true); var t = setTimeout(function () { setLoading(false); }, 8000); return function () { clearTimeout(t); }; }, [tick]);
     // Visitors stay on our site: no "open in a new tab" link, and the embedded page may not open pop-ups or new tabs.

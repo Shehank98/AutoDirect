@@ -214,11 +214,22 @@ function shim(token, c, host, cookies) {
 //    `parent.a.b(args)` into a postMessage; the parent page checks the message came from one of its own frames and
 //    makes the same call. With a separate proxy address (LIVE_PROXY_ORIGIN) frames can already reach each other,
 //    and the bridge stays off.
+// Carvector's own header, footer, cookie bar and floating WhatsApp button: our page has its own, so hide them
+// by name (exact, and the same on every screen size), instead of cropping the frame by pixels.
+const HIDE_CARVECTOR = '<style>header.header,#cvr-header,#cvr-top-menu,footer,#cvr-footer,.fz152div,.mobile-contacts,.callbackkiller{display:none!important}</style>';
+
 const FRAME_BRIDGE = String.raw`<script>(function(){
 var P=__P__,H=__H__;
 // Is this the viewer's main page (its parent is our page, the top window)? Checked before "parent" is replaced below.
 var isMain=false;try{isMain=window.parent===window.top&&window.parent!==window;}catch(e){}
 if(isMain){try{window.top.postMessage({__daNav:1,url:location.href},"*");}catch(e){}
+  // Phones: the auction page is wider than a phone screen. A phone browser zooms such a page out to fit;
+  // inside a frame it does not, so do the same here: scale the page down until it fits the frame's width.
+  var fitT=0,lastW=0;function fit(){var de=document.documentElement;if(!de||!document.body)return;var v=window.innerWidth;if(v>=900){if(de.style.zoom)de.style.zoom="";return;}
+    de.style.zoom="";var w=Math.max(de.scrollWidth,document.body.scrollWidth);if(w>v+2){var z=Math.max(.45,v/w);de.style.zoom=z.toFixed(3);}lastW=w;}
+  function fitSoon(){clearTimeout(fitT);fitT=setTimeout(fit,250);}
+  window.addEventListener("load",fit);window.addEventListener("resize",fitSoon);document.addEventListener("DOMContentLoaded",fit);
+  try{new MutationObserver(function(){fitSoon();}).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}
   window.addEventListener("message",function(e){if(e.source===window.top&&e.data&&e.data.__daCmd==="back")history.back();});}
 var TRK=/(^|\/\/|\.)(googletagmanager\.com|google-analytics\.com|mc\.yandex\.ru|mc\.yandex\.com|connect\.facebook\.net|doubleclick\.net)/i,NOOP="data:text/javascript,";
 try{var sd=Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype,"src");Object.defineProperty(HTMLScriptElement.prototype,"src",{get:sd.get,set:function(v){sd.set.call(this,TRK.test(String(v))?NOOP:v);},configurable:true});}catch(e){}
@@ -302,7 +313,7 @@ function rewriteHtml(html, token, c, host, pageUrl, cookies) {
   }
   out.push(rewriteMarkup(html.slice(last), map));
   html = out.join('');
-  const tag = shim(token, c, host, cookies) + FRAME_BRIDGE.replace('__P__', JSON.stringify(PREFIX + token + '/')).replace('__H__', JSON.stringify(host).replace(/</g, '\\u003c'));
+  const tag = shim(token, c, host, cookies) + (/(^|\.)carvector\.com$/i.test(host) ? HIDE_CARVECTOR : '') + FRAME_BRIDGE.replace('__P__', JSON.stringify(PREFIX + token + '/')).replace('__H__', JSON.stringify(host).replace(/</g, '\\u003c'));
   const head = /<head(\s[^>]*)?>/i;
   return head.test(html) ? html.replace(head, (x) => x + tag) : tag + html;
 }

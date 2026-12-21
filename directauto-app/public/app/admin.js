@@ -767,6 +767,9 @@
           h(A.TextField, { label: "Notice above the viewer", optional: true, value: f.liveAuctionHint, onChange: set("liveAuctionHint"), hint: "A short message such as login details or opening times." }),
           h(LiveProxyTest, null),
           h(LiveProxyEvents, null),
+          f.liveProxy === true
+            ? h("p", { className: "ad-small ad-muted" }, "While the proxy is on, the crop below is not used: the auction site's own header, footer and cookie bar are hidden automatically, and on phones its page is scaled to fit the screen. The crop applies again if you switch the proxy off.")
+            : null,
           h(LiveCropEditor, { f: f, set: set })),
         h(Card, { title: "Google and link previews", text: "How the home page appears in Google results and when the link is shared on WhatsApp or Facebook." },
           h(A.TextField, { label: "Home page title", value: f.seoTitle, onChange: set("seoTitle"), placeholder: "Japanese auction car imports for Sri Lanka" }),
