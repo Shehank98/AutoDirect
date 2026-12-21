@@ -1505,6 +1505,7 @@ button.ad-bside__it:focus-visible { outline: 2px solid var(--focus); outline-off
 /* Duty calculator, simpler layout */
 .ad-duty__res { display: grid; gap: 14px; align-content: start; }
 .ad-duty__cif { display: grid; grid-template-columns: minmax(120px, 2fr) minmax(0, 3fr); gap: 12px; }
+@media (max-width: 420px) { .ad-duty__cif { grid-template-columns: 1fr; } }   /* small phones: currency and CIF stacked, so the currency name is not cut off */
 .ad-duty__rate { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: -4px; }
 .ad-duty__rate p { margin: 0; }
 .ad-duty__rate .ad-field { flex: 1 1 200px; }
