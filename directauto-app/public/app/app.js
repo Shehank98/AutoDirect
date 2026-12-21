@@ -205,7 +205,7 @@
     return h(Frag, null,
       h("section", { className: "ad-sec ad-hb-sec" }, h("div", { className: "ad-wrap" },
         h("h1", { className: "ad-sr" }, A.T("seoTitle", TITLES.home) + " | Direct Auto"),
-        h(A.HomeStock, { onSearch: p.onSearch, onRequest: function () { p.nav("request"); }, renderCard: function (v) { return vehicleCard(p, v); },
+        h(A.HomeStock, { onSearch: p.onSearch, onRequest: function () { p.nav("request"); }, renderCard: function (v, i) { return vehicleCard(p, v, i < 3); },
           tray: h(A.CompareTray, { floating: true, items: p.cmp.map(byRef).filter(Boolean), onRemove: p.toggleCmp, onClear: p.clearCmp, onCompare: function () { p.nav("compare"); } }) }))),
       !A.on("showAuction") ? null : h(Sec, { tint: true, kicker: "Live auction", title: A.T("auctionTitle", "Watch Japan auctions live"), lead: A.T("auctionLead", "Browse live lots from Japanese auction houses without leaving Direct Auto."),
         action: h(A.Button, { variant: "accent", icon: "gavel", onClick: function () { p.nav("auction"); } }, "Open live auction") },
@@ -220,8 +220,8 @@
     );
   }
 
-  function vehicleCard(p, v) {
-    return h(A.VehicleCard, { key: v.id, vehicle: v, onOpen: function () { p.nav("vehicle", v.seo); }, onPrice: function () { p.nav("vehicle", { seo: v.seo, tab: "inquiry" }); }, compared: p.cmp.indexOf(v.id) >= 0, compareDisabled: p.cmp.length >= 4,
+  function vehicleCard(p, v, eager) {
+    return h(A.VehicleCard, { key: v.id, vehicle: v, eager: !!eager, onOpen: function () { p.nav("vehicle", v.seo); }, onPrice: function () { p.nav("vehicle", { seo: v.seo, tab: "inquiry" }); }, compared: p.cmp.indexOf(v.id) >= 0, compareDisabled: p.cmp.length >= 4,
       onCompare: function () { p.toggleCmp(v.id); }, saved: p.saved.indexOf(v.id) >= 0, onSave: function () { p.toggleSave(v.id); } });
   }
 
@@ -763,7 +763,9 @@
   /* ------------------------------------------------------------------ boot */
   authReady = initFirebase();
   var root = document.getElementById("app");
-  api.get("/api/catalog").then(function (c) {
+  // The server puts the catalogue in the page (window.__DA_CATALOG__), saving a round trip before photos can start.
+  var inlined = window.__DA_CATALOG__; window.__DA_CATALOG__ = null;
+  (inlined && inlined.vehicles ? Promise.resolve(inlined) : api.get("/api/catalog")).then(function (c) {
     D.load(c);
     A.applySiteTheme(c.site);
     initThirdParty(c.site || {});

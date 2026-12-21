@@ -42,6 +42,26 @@ async function build(url, w, file) {
   return out;
 }
 
+// After a restart the resized copies are gone (the cache is on the server's temporary disk). Rebuild the ones
+// visitors see first (card photos, the main photo, thumbnails) in the background, two at a time, so the first
+// visitor after a deploy does not wait for them.
+async function warm(urls) {
+  const jobs = [];
+  for (const u of urls) if (allowedSource(u)) for (const w of [800, 1200, 240]) jobs.push([u, w]);
+  const run = async () => {
+    while (jobs.length) {
+      const [u, w] = jobs.shift();
+      const key = crypto.createHash('sha1').update(u + '|' + w).digest('hex');
+      const file = path.join(CACHE_DIR, key + '.webp');
+      if (fs.existsSync(file) || inflight.has(key)) continue;
+      const job = build(u, w, file).finally(() => inflight.delete(key));
+      inflight.set(key, job);
+      await job.catch(() => {});
+    }
+  };
+  await Promise.all([run(), run()]);
+}
+
 async function resizeRoute(req, res) {
   const url = String(req.query.u || '');
   if (!allowedSource(url)) return res.status(400).json({ error: 'Not a photo from this site.' });
@@ -60,4 +80,4 @@ async function resizeRoute(req, res) {
   }
 }
 
-module.exports = { optimize, resizeRoute };
+module.exports = { optimize, resizeRoute, warm };

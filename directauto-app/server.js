@@ -88,7 +88,7 @@ app.use('/api', api);
 // (/our-stock/<seo-url>, /my-account, /admin ...) and gets the app shell.
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const seo = require('./src/seo');
-const { getCatalog } = require('./src/routes/catalog');
+const { getCatalog, siteDefaults } = require('./src/routes/catalog');
 app.get('/robots.txt', (req, res) => res.type('text/plain').send(seo.robots(req)));
 app.get('/sitemap.xml', async (req, res, next) => {
   try { res.type('application/xml').send(seo.sitemap(req, await getCatalog().catch(() => null))); } catch (e) { next(e); }
@@ -102,7 +102,14 @@ app.get('*', async (req, res, next) => {
   if (path.extname(req.path)) return next(); // a missing file is a real 404
   // The app shell, with this page's title / description / link-preview tags filled in for crawlers.
   const catalog = process.env.DATABASE_URL ? await getCatalog().catch(() => null) : null;
-  const { html, status } = seo.render(req, catalog);
+  let { html, status } = seo.render(req, catalog);
+  // Send the catalogue with the page (same data as /api/catalog), so the app can show cars and start loading
+  // photos without waiting for another request.
+  if (catalog) {
+    const { overrides, ...rest } = catalog;
+    const data = JSON.stringify({ ...rest, site: { ...siteDefaults(), ...overrides } }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+    html = html.replace('<script src="/vendor/react.production.min.js">', `<script>window.__DA_CATALOG__=${data};</script>\n  <script src="/vendor/react.production.min.js">`);
+  }
   res.status(status).type('html').send(html);
 });
 
@@ -147,6 +154,12 @@ async function start() {
     console.error('[start] migration failed (continuing to boot):', err.message);
   }
   const server = app.listen(PORT, () => console.log(`Direct Auto listening on :${PORT}`));
+  // Prepare small copies of the car photos in the background (first photo of each car, then the rest).
+  if (process.env.DATABASE_URL) setTimeout(() => getCatalog().then((c) => {
+    const first = c.vehicles.map((v) => v.img).filter(Boolean);
+    const rest = c.vehicles.flatMap((v) => (v.images || []).slice(1));
+    return require('./src/imgopt').warm([...first, ...rest]);
+  }).catch(() => {}), 3000);
   if (process.env.DATABASE_URL) require('./src/backup').startSchedule();   // optional emailed backups (Admin > Backup)
 
   // Railway stops containers with SIGTERM: finish in-flight requests, then close the DB pool.

@@ -86,6 +86,9 @@ function render(req, catalog) {
     '<meta name="twitter:card" content="summary_large_image">', `<meta name="twitter:title" content="${esc(fullTitle)}">`,
     `<meta name="twitter:description" content="${esc(desc)}">`, `<meta name="twitter:image" content="${esc(image)}">`,
     verify ? `<meta name="google-site-verification" content="${esc(verify)}">` : '',
+    // Car page: start downloading the main photo straight away, the same resized copy the page shows.
+    car && car.img && /^https:\/\/(firebasestorage|storage)\.googleapis\.com\//.test(car.img)
+      ? `<link rel="preload" as="image" fetchpriority="high" href="${esc(`/api/img?w=1200&u=${encodeURIComponent(car.img)}`)}">` : '',
     ...[dealerLd(base, info), pathname === '/' ? { '@context': 'https://schema.org', '@type': 'WebSite', name: NAME, url: `${base}/` } : null,
       ld, car ? crumbs(base, [['Home', '/'], ['Ex Stock', '/our-stock'], [title, pathname]]) : (pathname !== '/' && PAGES[pathname] ? crumbs(base, [['Home', '/'], [PAGES[pathname][3], pathname]]) : null)]
       .filter(Boolean).map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`),

@@ -768,7 +768,7 @@
         brandChips, h("div", { className: "ad-hb__mcount" }, count, filtered ? h("button", { type: "button", className: "ad-link ad-small", onClick: clear }, "Clear filters") : null)),
       h("div", { className: "ad-hb__body" }, sidebar,
         h("div", { className: "ad-hb__main" },
-          shown.length ? h("div", { className: "ad-stock__grid ad-stock__grid--3 ad-hb__grid" }, shown.map(p.renderCard)) :
+          shown.length ? h("div", { className: "ad-stock__grid ad-stock__grid--3 ad-hb__grid" }, shown.map(function (v, i) { return p.renderCard(v, i); })) :
             h(Empty, { icon: "car", title: "No cars match these filters", text: "Try removing a filter, or tell us what you want and we’ll bid for it at the Japanese auctions." },
               h("div", { className: "ad-row" }, h(Button, { variant: "secondary", onClick: clear }, "Clear filters"), h(Button, { variant: "accent", icon: "gavel", onClick: p.onRequest }, "Request a bid"))),
           list.length > shown.length || filtered ? h("div", { className: "ad-hb__more" }, h("span", { className: "ad-muted" }, "Showing " + shown.length + " of " + list.length),
@@ -792,7 +792,8 @@
         // The photo opens the car's page too (a real link, so it also opens in a new tab with a middle-click).
         h("a", { className: "ad-vcard__pic", href: "/our-stock/" + encodeURIComponent(v.seo || v.id), tabIndex: -1, "aria-hidden": true,
           onClick: function (e) { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return; e.preventDefault(); p.onOpen && p.onOpen(v); } },
-          v.img ? h("img", { src: ph(v.img, 800), alt: (title(v) + " " + v.grade).trim(), loading: "lazy", decoding: "async" }) : h(PhotoPending, null)),
+          // The first cards on screen load at once and first; the rest wait until they scroll into view.
+          v.img ? h("img", { src: ph(v.img, 800), alt: (title(v) + " " + v.grade).trim(), loading: p.eager ? "eager" : "lazy", fetchpriority: p.eager ? "high" : "auto", decoding: "async" }) : h(PhotoPending, null)),
         vehicleLabel(v) ? h("div", { className: "ad-vcard__tags" }, labelBadge(vehicleLabel(v))) : null,
         p.onSave ? h("button", { type: "button", className: cx("ad-vcard__save", p.saved && "is-on"), "aria-pressed": !!p.saved, "aria-label": (p.saved ? "Remove " : "Save ") + title(v), onClick: p.onSave }, h(Icon, { name: "heart", size: 18 })) : null,
         h("button", { type: "button", className: "ad-vcard__ask", "aria-label": "Ask the price of " + title(v), onClick: function (e) { e.stopPropagation(); (p.onPrice || p.onOpen) && (p.onPrice || p.onOpen)(v); } }, "Price", h(Icon, { name: "chevron-right", size: 14 }))),
@@ -908,8 +909,8 @@
         active.length ? h("div", { className: "ad-active" }, active.map(function (a) {
           return h("button", { key: a[0], type: "button", className: "ad-active__chip", onClick: a[1], "aria-label": "Remove filter " + a[0] }, a[0], h(Icon, { name: "x", size: 13 }));
         })) : null,
-        list.length ? h("div", { className: cx("ad-stock__grid", view === "list" && "is-list") }, list.map(function (v) {
-          return h(VehicleCard, { key: v.id, vehicle: v, layout: view === "list" ? "row" : "card", compared: cmp.indexOf(v.id) >= 0, compareDisabled: cmp.length >= 4,
+        list.length ? h("div", { className: cx("ad-stock__grid", view === "list" && "is-list") }, list.map(function (v, i) {
+          return h(VehicleCard, { key: v.id, vehicle: v, eager: i < 4, layout: view === "list" ? "row" : "card", compared: cmp.indexOf(v.id) >= 0, compareDisabled: cmp.length >= 4,
             onCompare: function () { toggleCmp(v.id); }, saved: saved.indexOf(v.id) >= 0,
             onSave: function () { p.onToggleSave && p.onToggleSave(v.id); }, onOpen: p.onOpen, onPrice: p.onPrice });
         })) : h(Empty, { title: "Nothing matches those filters", text: "Loosen a filter, or let us bid for the exact car at this week’s Japan auctions." },
@@ -985,7 +986,7 @@
         items.length > 1 ? h("button", { type: "button", className: "ad-gallery__nav is-next", onClick: function () { go(1); }, "aria-label": "Next photo" }, h(Icon, { name: "chevron-right" })) : null),
       h("div", { className: "ad-gallery__thumbs", role: "tablist", "aria-label": "Photos" }, items.map(function (it, k) {
         return h("button", { key: k, type: "button", role: "tab", "aria-selected": k === i, "aria-label": it.label, className: cx("ad-gallery__thumb", k === i && "is-on"), onClick: function () { setI(k); } },
-          it.src ? h("img", { src: ph(it.src, 240), alt: "", loading: "lazy" }) : h(Icon, { name: "image", size: 18 }), it.sheet ? h("span", { className: "ad-gallery__tag" }, "Sheet") : null);
+          it.src ? h("img", { src: ph(it.src, 240), alt: "", loading: "lazy", fetchpriority: "low" }) : h(Icon, { name: "image", size: 18 }), it.sheet ? h("span", { className: "ad-gallery__tag" }, "Sheet") : null);
       })),
       zoom && cur.src ? h("div", { className: "ad-lightbox", role: "dialog", "aria-modal": true, "aria-label": cur.label, onClick: function () { setZoom(false); } },
         h("img", { src: ph(cur.src, 2000), alt: cur.label }), h("button", { type: "button", className: "ad-lightbox__x", "aria-label": "Close", autoFocus: true }, h(Icon, { name: "x" }))) : null);
