@@ -41,8 +41,9 @@
   var PATHS = { home: "/", stock: "/our-stock", compare: "/compare", auction: "/live-auction", request: "/request-a-bid", buy: "/how-to-buy", duty: "/duty-calculator",
     sheet: "/how-to-read-auction-sheet", vocab: "/vocabulary", about: "/about-us", contact: "/contact-us", login: "/login", register: "/register",
     account: "/my-account", admin: "/admin", authaction: "/auth-action" };
-  var TITLES = { home: "Japanese auction car imports for Sri Lanka", stock: "Ex Stock", compare: "Compare vehicles", auction: "Live auction", request: "Request a bid",
-    buy: "How to buy", duty: "Duty calculator", sheet: "How to read an auction sheet", vocab: "Import vocabulary", about: "About us", contact: "Contact us", login: "Sign in", register: "Create account",
+  // Browser-tab and Google titles; keep in step with PAGES in src/seo.js (the server sends the same ones).
+  var TITLES = { home: "Import Cars from Japan to Sri Lanka", stock: "Imported Cars for Sale in Sri Lanka | Ex Stock", compare: "Compare vehicles", auction: "Live Japanese Car Auctions for Sri Lanka", request: "Request a Bid at Japanese Car Auctions",
+    buy: "How to Import a Car from Japan to Sri Lanka", duty: "Vehicle Import Duty Calculator Sri Lanka 2026", sheet: "How to Read a Japanese Auction Sheet", vocab: "Car Import Terms Explained (FOB, CIF, LC)", about: "About Us | Car Importers in Sri Lanka", contact: "Contact Us | Car Import Showroom in Malabe", login: "Sign in", register: "Create account",
     account: "My account", admin: "Admin", authaction: "Your account" };
   var ACCOUNT_TABS = { "live-auction-request": "auction", "profile-settings": "profile", "my-inquiries": "inquiries" };
 
@@ -174,7 +175,7 @@
   /* ------------------------------------------------------------------ small helpers */
   function byRef(id) { return D.vehicles.filter(function (v) { return v.id === id; })[0]; }
   function bySeo(seo) { return D.vehicles.filter(function (v) { return v.seo === seo; })[0]; }
-  function setMeta(title) { document.title = (title ? title + " | " : "") + "Direct Auto"; }
+  function setMeta(title, home) { document.title = home ? "Direct Auto | " + title : (title ? title + " | " : "") + "Direct Auto"; }
 
   function PageHead(p) {
     // "bare" pages show only the breadcrumb and action; the title stays as a visually hidden h1.
@@ -203,7 +204,7 @@
   function Home(p) {
     return h(Frag, null,
       h("section", { className: "ad-sec ad-hb-sec" }, h("div", { className: "ad-wrap" },
-        h("h1", { className: "ad-sr" }, A.T("seoTitle", "Japanese auction car imports for Sri Lanka") + " | Direct Auto"),
+        h("h1", { className: "ad-sr" }, A.T("seoTitle", TITLES.home) + " | Direct Auto"),
         h(A.HomeStock, { onSearch: p.onSearch, onRequest: function () { p.nav("request"); }, renderCard: function (v) { return vehicleCard(p, v); },
           tray: h(A.CompareTray, { floating: true, items: p.cmp.map(byRef).filter(Boolean), onRemove: p.toggleCmp, onClear: p.clearCmp, onCompare: function () { p.nav("compare"); } }) }))),
       !A.on("showAuction") ? null : h(Sec, { tint: true, kicker: "Live auction", title: A.T("auctionTitle", "Watch Japan auctions live"), lead: A.T("auctionLead", "Browse live lots from Japanese auction houses without leaving Direct Auto."),
@@ -242,7 +243,7 @@
       setTab(first);
       if (first !== "specs") setTimeout(function () { var el = document.getElementById("vp-tabs"); if (el) el.scrollIntoView({ block: "start" }); }, 120);
     }, [p.seo, p.tab0]);
-    useEffect(function () { if (v) setMeta(fmt.title(v) + " " + v.grade); }, [p.seo]);
+    useEffect(function () { if (v) setMeta((fmt.title(v) + " " + (v.grade || "")).trim() + " for Sale in Sri Lanka"); }, [p.seo]);
     if (!v) return h("div", { className: "ad-wrap ad-pagebody" },
       h(A.Empty, { icon: "car", title: "We couldn’t find that vehicle", text: "It may have been sold or taken down. Browse what’s in stock or ask us to find a similar car." },
         h("div", { className: "ad-row" }, h(A.Button, { onClick: function () { p.nav("stock"); } }, "Ex Stock"), h(A.Button, { variant: "accent", icon: "gavel", onClick: function () { p.nav("request"); } }, "Request a bid"))));
@@ -735,7 +736,7 @@
       } else nav("request", { make: q.make, model: q.model, chassis: q.chassis });
     } }, common));
 
-    useEffect(function () { setMeta(pg === "vehicle" ? "" : pg === "home" ? A.T("seoTitle", TITLES.home) : TITLES[pg] || ""); }, [pg]);
+    useEffect(function () { if (pg !== "vehicle") setMeta(pg === "home" ? A.T("seoTitle", TITLES.home) : TITLES[pg] || "", pg === "home"); }, [pg]);
     useEffect(function () { var t = setTimeout(trackPage, 50); return function () { clearTimeout(t); }; }, [pg, route.seo]);
     // Signed in while on the login / register page -> go to the account.
     useEffect(function () { if (user && (pg === "login" || pg === "register")) { history.replaceState(null, "", PATHS.account); setRoute(parse()); window.scrollTo(0, 0); } }, [user, pg]);

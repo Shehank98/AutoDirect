@@ -16,6 +16,13 @@
   <style>
     #app > .ad-boot { min-height: 100vh; display: grid; place-content: center; gap: 12px; text-align: center; font: 15px/22px var(--font-sans); color: var(--ink-muted); }
     #app > .ad-boot .ad-spinner { margin: 0 auto; width: 24px; height: 24px; color: var(--brand); }
+    /* Plain page text served to search engines; shown for a moment until the app replaces it. */
+    #app > .ad-seo { max-width: 960px; margin: 0 auto; padding: 24px 16px; font: 15px/1.6 var(--font-sans, sans-serif); color: var(--ink, #222); }
+    #app > .ad-seo nav { display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 14px; }
+    #app > .ad-seo a { color: var(--brand, #1d3a8a); }
+    #app > .ad-seo h1 { font-size: 28px; line-height: 1.2; margin: 24px 0 8px; }
+    #app > .ad-seo h2 { font-size: 20px; margin: 20px 0 6px; }
+    #app > .ad-seo footer { margin-top: 24px; font-size: 14px; color: var(--ink-muted, #666); }
   </style>
 </head>
 <body>
