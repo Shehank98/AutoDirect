@@ -789,7 +789,10 @@
     var v = p.vehicle;
     return h("article", { className: cx("ad-vcard", p.layout === "row" && "ad-vcard--row", v.status === "Sold" && "is-sold", p.className) },
       h("div", { className: "ad-vcard__media" },
-        v.img ? h("img", { src: ph(v.img, 800), alt: (title(v) + " " + v.grade).trim(), loading: "lazy", decoding: "async" }) : h(PhotoPending, null),
+        // The photo opens the car's page too (a real link, so it also opens in a new tab with a middle-click).
+        h("a", { className: "ad-vcard__pic", href: "/our-stock/" + encodeURIComponent(v.seo || v.id), tabIndex: -1, "aria-hidden": true,
+          onClick: function (e) { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return; e.preventDefault(); p.onOpen && p.onOpen(v); } },
+          v.img ? h("img", { src: ph(v.img, 800), alt: (title(v) + " " + v.grade).trim(), loading: "lazy", decoding: "async" }) : h(PhotoPending, null)),
         vehicleLabel(v) ? h("div", { className: "ad-vcard__tags" }, labelBadge(vehicleLabel(v))) : null,
         p.onSave ? h("button", { type: "button", className: cx("ad-vcard__save", p.saved && "is-on"), "aria-pressed": !!p.saved, "aria-label": (p.saved ? "Remove " : "Save ") + title(v), onClick: p.onSave }, h(Icon, { name: "heart", size: 18 })) : null,
         h("button", { type: "button", className: "ad-vcard__ask", "aria-label": "Ask the price of " + title(v), onClick: function (e) { e.stopPropagation(); (p.onPrice || p.onOpen) && (p.onPrice || p.onOpen)(v); } }, "Price", h(Icon, { name: "chevron-right", size: 14 }))),

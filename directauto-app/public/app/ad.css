@@ -262,6 +262,7 @@ textarea.ad-input { height: auto; padding: 10px 12px; resize: vertical; min-heig
 .ad-vcard { background: var(--surface-200); border: 1px solid var(--line); border-radius: var(--radius-l); overflow: hidden; display: flex; flex-direction: column; transition: box-shadow 240ms, transform 240ms, border-color 240ms; min-width: 0; }
 .ad-vcard:hover { box-shadow: var(--shadow-2); transform: translateY(-2px); border-color: transparent; }
 .ad-vcard__media { position: relative; aspect-ratio: 4 / 3; background: var(--surface-300); overflow: hidden; }
+.ad-vcard__pic { position: absolute; inset: 0; display: block; cursor: pointer; }
 .ad-vcard__media img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 400ms; }
 .ad-vcard:hover .ad-vcard__media img { transform: scale(1.04); }
 .ad-vcard__tags { position: absolute; top: 12px; left: 12px; display: flex; gap: 6px; flex-wrap: wrap; }
