@@ -28,6 +28,9 @@ const PAGES = {
 const NAV = ['/', '/our-stock', '/live-auction', '/duty-calculator', '/how-to-buy', '/request-a-bid', '/how-to-read-auction-sheet', '/vocabulary', '/about-us', '/contact-us'];
 
 const BOOT = '<div class="ad-boot"><span class="ad-spinner" aria-hidden="true"></span>Loading Direct Auto…</div>';
+// Loading screen laid over the page text, so visitors see the usual spinner (not unstyled text) until the app
+// replaces both. Search engines still read the text underneath.
+const COVER = '<div class="ad-boot ad-boot--cover"><span class="ad-spinner" aria-hidden="true"></span>Loading Direct Auto…</div>';
 let siteDefaults = () => ({});
 try { siteDefaults = require('./routes/catalog').siteDefaults; } catch (_e) { /* no database layer: tests */ }
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -100,7 +103,7 @@ function render(req, catalog) {
     .replace('</head>', `  ${tags}\n</head>`)
     // Readable page text for search engines and link previews, before the app starts. The app replaces it
     // with the full page as soon as it loads (the same content, so this is not hidden or different text).
-    .replace(/<div id="app">[\s\S]*?<\/div><\/div>/, `<div id="app">${noindex ? BOOT : pageText({ base, pathname, heading: car ? title : heading || title, desc, car, catalog, info })}</div>`);
+    .replace(/<div id="app">[\s\S]*?<\/div><\/div>/, `<div id="app">${noindex ? BOOT : COVER + pageText({ base, pathname, heading: car ? title : heading || title, desc, car, catalog, info })}</div>`);
   return { html, status };
 }
 
