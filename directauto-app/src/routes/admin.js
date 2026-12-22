@@ -41,6 +41,7 @@ router.get('/duty-config', async (_req, res) => { const duty = require('../duty'
 router.put('/duty-config', async (req, res) => { try { res.json({ value: await require('../duty').save(req.body) }); } catch (e) { res.status(500).json({ error: 'Could not save the rates.' }); } });
 router.delete('/duty-config', async (_req, res) => { res.json({ value: await require('../duty').reset() }); });
 router.get('/live-proxy-events', (_req, res) => res.json(require('../liveproxy').events()));
+router.get('/live-login-status', async (_req, res) => { try { res.json(await require('../liveproxy').sharedStatus()); } catch (e) { res.status(500).json({ error: 'Check failed.' }); } });
 router.get('/live-proxy-test', async (_req, res) => { try { res.json(await require('../liveproxy').probe()); } catch (e) { res.status(500).json({ error: 'Test failed.' }); } });
 
 // Add inventory countries from the vehicle form: { names: "India, Australia" } (comma or new line separated).

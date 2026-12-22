@@ -654,9 +654,24 @@
   }
   function on(f, k) { return f[k] === "" || f[k] == null ? true : f[k] !== false; }
 
-  var SITE_KEYS = ["notifyCustomers", "seoTitle", "seoDescription", "googleVerify", "phone", "email", "whatsapp", "address", "hours", "instagram", "whatsappMessage", "showWhatsapp", "liveAuctionUrl", "liveAuctionHint", "liveProxy", "liveCropTop", "liveCropBottom", "liveCropLeft", "liveCropRight", "topbarText", "footerText"];
+  var SITE_KEYS = ["notifyCustomers", "liveAutoLogin", "seoTitle", "seoDescription", "googleVerify", "phone", "email", "whatsapp", "address", "hours", "instagram", "whatsappMessage", "showWhatsapp", "liveAuctionUrl", "liveAuctionHint", "liveProxy", "liveCropTop", "liveCropBottom", "liveCropLeft", "liveCropRight", "topbarText", "footerText"];
   /* A picture of the live auction site with draggable edges: whatever is shaded is hidden from visitors. */
   // Asks our server to open the Live auction link itself and shows what came back, so a stuck or blank proxy can be explained.
+  // Shared Carvector login: on/off switch plus whether the server could sign in (the email and password live in Railway Variables).
+  function LiveAutoLogin(p) {
+    var s = useState(null), st = s[0], setSt = s[1];
+    function load() { api.get("/api/admin/live-login-status").then(setSt).catch(function () { setSt({ error: "Could not check the login." }); }); }
+    useEffect(load, []);
+    var msg = !st ? "Checking…" : !st.configured ? "Not set up: add LIVE_LOGIN_USER (email) and LIVE_LOGIN_PASS (password) in Railway > Variables, then redeploy."
+      : !st.on ? "Switched off. Visitors who are not signed in see the limited view."
+      : st.ok ? "Working: visitors see full auction details through " + st.user + ". Bidding, account and sign-out pages are blocked for them."
+      : "Could not sign in" + (st.error ? ": " + st.error : ".");
+    return h("div", { className: "ad-field" },
+      h(A.Switch, { label: "Sign every visitor in with our Carvector account (view only)", checked: p.f.liveAutoLogin !== false, onChange: p.onToggle }),
+      h("p", { className: cxA("ad-small", st && st.configured && st.on && st.ok ? "ad-live-on" : "ad-muted") }, msg, " ", h("button", { type: "button", className: "ad-link", onClick: load }, "Check again")));
+  }
+  function cxA() { return [].filter.call(arguments, Boolean).join(" "); }
+
   function LiveProxyTest() {
     var s = useState(null), res = s[0], setRes = s[1];
     var b = useState(false), busy = b[0], setBusy = b[1];
@@ -764,6 +779,7 @@
           h(A.TextField, { label: "Auction viewer link", value: f.liveAuctionUrl, onChange: set("liveAuctionUrl"), placeholder: "https://jpcenter.ru/on?classic" }),
           h(A.Switch, { label: "Keep the viewer's logins and links inside our page (proxy)", checked: f.liveProxy === true, onChange: tog("liveProxy") }),
           h("p", { className: "ad-small ad-muted" }, "Switch on if members cannot sign in, or if links and pop-ups in the viewer do nothing. Logins then live on our server, so each visitor stays signed in. Switch off to go back to the plain viewer."),
+          f.liveProxy === true ? h(LiveAutoLogin, { f: f, onToggle: tog("liveAutoLogin") }) : null,
           h(A.TextField, { label: "Notice above the viewer", optional: true, value: f.liveAuctionHint, onChange: set("liveAuctionHint"), hint: "A short message such as login details or opening times." }),
           h(LiveProxyTest, null),
           h(LiveProxyEvents, null),

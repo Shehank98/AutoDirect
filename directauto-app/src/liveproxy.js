@@ -71,7 +71,8 @@ async function config() {
   for (const raw of String(process.env.LIVE_PROXY_HOSTS || '').split(',')) {
     try { const u = new URL(raw.trim()); explicit.set(u.host.toLowerCase(), u.protocol.replace(':', '')); } catch (_e) { /* skip */ }
   }
-  cfg = { at: Date.now(), v: { enabled: o.liveProxy === true || process.env.LIVE_PROXY === '1', bases: [...bases], explicit } };
+  cfg = { at: Date.now(), v: { enabled: o.liveProxy === true || process.env.LIVE_PROXY === '1', bases: [...bases], explicit,
+    autoLogin: o.liveAutoLogin !== false && !!(process.env.LIVE_LOGIN_USER && process.env.LIVE_LOGIN_PASS) } };
   return cfg.v;
 }
 function baseDomain(h) { const p = String(h).toLowerCase().split('.'); return p.length <= 2 ? p.join('.') : p.slice(-2).join('.'); }
@@ -152,6 +153,44 @@ function cookieHeader(entry, host, scriptOnly) {
   }
   return out.join('; ');
 }
+
+// ---------- shared company login (Carvector) ----------
+// With LIVE_LOGIN_USER / LIVE_LOGIN_PASS set (Railway Variables, never in code or the database), the server signs in to
+// Carvector once and lends that session to every visitor who has not signed in with their own account, so everyone
+// sees full auction details. The shared session is view only: account, bidding and sign-out pages are refused.
+const SHARED_HOST = 'auc.carvector.com';
+const SHARED_BLOCK = /log-?out|logoff|exit|passw|retrieve|profile|cabinet|account|settings|balance|payment|deposit|invoice|bid|order|purchase|buy|cart|delete|remove|my_/i;
+const shared = { entry: null, at: 0, pending: null, error: '', tried: 0 };
+async function sharedLogin() {
+  const user = process.env.LIVE_LOGIN_USER, pass = process.env.LIVE_LOGIN_PASS;
+  const entry = { jar: {} };
+  const base = 'https://' + SHARED_HOST;
+  const hdr = () => ({ 'user-agent': UA, 'accept-language': 'en', referer: base + '/japan', cookie: cookieHeader(entry, SHARED_HOST) });
+  const keep = (r) => storeCookies(entry, SHARED_HOST, r.headers.getSetCookie ? r.headers.getSetCookie() : []);
+  keep(await fetch(base + '/japan', { headers: hdr(), redirect: 'manual', signal: AbortSignal.timeout(20000) }));
+  const form = new URLSearchParams({ username: user, password: pass, is_login: '1', ref: 'aj_neo' }).toString();
+  const post = (path) => fetch(base + path, { method: 'POST', body: form, redirect: 'manual', signal: AbortSignal.timeout(20000),
+    headers: { ...hdr(), 'content-type': 'application/x-www-form-urlencoded', origin: base } });
+  const check = await post('/m?name=login&file=xloader'); keep(check);
+  const answer = await check.text();
+  if (!/'q'\s*:\s*'1'/.test(answer)) throw new Error('Carvector did not accept the login (check LIVE_LOGIN_USER and LIVE_LOGIN_PASS).');
+  keep(await post('/set'));
+  if (!Object.values(entry.jar).some((x) => x.n === 'ajuser')) throw new Error('Carvector accepted the login but sent no session.');
+  return entry;
+}
+async function sharedEntry(c) {
+  if (!c.autoLogin) return null;
+  if (shared.entry && Date.now() - shared.at < 12 * 3600e3) return shared.entry;
+  if (!shared.entry && shared.error && Date.now() - shared.tried < 10 * 60e3) return null;   // wait 10 min after a failure
+  if (!shared.pending) {
+    shared.tried = Date.now();
+    shared.pending = sharedLogin().then((e) => { shared.entry = e; shared.at = Date.now(); shared.error = ''; return e; })
+      .catch((e) => { shared.error = String(e && e.message || e).slice(0, 200); note('shared login', shared.error); return shared.entry; })
+      .finally(() => { shared.pending = null; });
+  }
+  return shared.pending;
+}
+const hasOwnLogin = (entry) => Object.values(entry.jar).some((x) => x.n === 'ajuser');
 
 // ---------- rewriting ----------
 function mapper(token, c, baseUrl) {
@@ -441,7 +480,20 @@ router.all(/^\/([a-f0-9]{32,64})\/([^/]+)(\/.*)?$/, async (req, res) => {
       'user-agent': UA, 'accept': req.get('accept') || '*/*', 'accept-language': req.get('accept-language') || 'en',
       'referer': ok.scheme + '://' + host + '/',
     };
-    const ck = cookieHeader(entry, host); if (ck) headers.cookie = ck;
+    // Visitors without their own Carvector login borrow the shared, view-only company session.
+    let lent = null;
+    if (c.autoLogin && host === SHARED_HOST && !hasOwnLogin(entry)) {
+      const se = await sharedEntry(c);
+      if (se) {
+        if (SHARED_BLOCK.test(decodeURIComponent((rest + query).replace(/%(?![0-9a-f]{2})/gi, '')))) {
+          note('shared blocked', host + (rest + query).slice(0, 120));
+          return res.status(403).type('html').send('<!doctype html><meta charset=utf-8><body style="font:15px/1.5 sans-serif;padding:24px;color:#333">' +
+            '<p><b>Not available in this viewer.</b> Bidding and account pages need your own login.</p><p><a href="javascript:history.back()">Go back</a></p></body>');
+        }
+        lent = Object.values(se.jar).filter((x) => x.n === 'ajuser').map((x) => x.n + '=' + x.v).join('; ');
+      }
+    }
+    const ck = [cookieHeader(entry, host), lent].filter(Boolean).join('; '); if (ck) headers.cookie = ck;
     if (req.method === 'POST') {
       headers.origin = ok.scheme + '://' + host;
       if (req.get('content-type')) headers['content-type'] = req.get('content-type');
@@ -462,7 +514,9 @@ router.all(/^\/([a-f0-9]{32,64})\/([^/]+)(\/.*)?$/, async (req, res) => {
       method: req.method, headers, redirect: 'manual', signal: AbortSignal.timeout(25000),
       body: req.method === 'POST' && Buffer.isBuffer(req.body) && req.body.length ? req.body : undefined,
     });
-    if (storeCookies(entry, host, up.headers.getSetCookie ? up.headers.getSetCookie() : [])) await saveJar(token, entry);
+    // A borrowed session never ends up in the visitor's own jar (they keep using it only while it is lent).
+    const setCk = (up.headers.getSetCookie ? up.headers.getSetCookie() : []).filter((l) => !(lent && /^\s*ajuser=/i.test(l)));
+    if (storeCookies(entry, host, setCk)) await saveJar(token, entry);
 
     if (up.status >= 400) note('upstream', up.status + ' ' + req.method + ' ' + host + rest.split('?')[0].slice(0, 120));
     const map = mapper(token, c, target);
@@ -491,7 +545,14 @@ router.all(/^\/([a-f0-9]{32,64})\/([^/]+)(\/.*)?$/, async (req, res) => {
       let text;
       try { text = new TextDecoder(cs).decode(buf); } catch (_e) { text = buf.toString('utf8'); }
       res.set('Content-Type', type.split(';')[0] + '; charset=utf-8');
-      if (/html/i.test(type)) { res.set('Cache-Control', 'no-store'); return res.send(rewriteHtml(text.replace(/(<meta[^>]+charset\s*=\s*["']?)[\w-]+/i, '$1utf-8'), token, c, host, target, cookieHeader(entry, host, true))); }
+      // Shared session: never show the company's account name, and hide its account menu.
+      if (lent && process.env.LIVE_LOGIN_USER) text = text.split(process.env.LIVE_LOGIN_USER).join('Direct Auto');
+      if (/html/i.test(type)) {
+        res.set('Cache-Control', 'no-store');
+        let html = rewriteHtml(text.replace(/(<meta[^>]+charset\s*=\s*["']?)[\w-]+/i, '$1utf-8'), token, c, host, target, cookieHeader(entry, host, true));
+        if (lent) html = html.replace(/<\/head>/i, '<style>td.aj_navi_guest,#login_user{visibility:hidden!important}</style></head>');
+        return res.send(html);
+      }
       if (shareable) cachePut(cacheKey, type.split(';')[0] + '; charset=utf-8', Buffer.from(text, 'utf8'));
       res.set('Cache-Control', 'private, max-age=3600');
       return res.send(rewriteCss(text, map));
@@ -538,5 +599,12 @@ async function cleanup() { try { await db.query("DELETE FROM live_jar WHERE upda
 module.exports = router;
 module.exports.cleanup = cleanup;
 module.exports.probe = probe;
+module.exports.sharedStatus = async () => {
+  const c = await config();
+  const user = process.env.LIVE_LOGIN_USER || '';
+  if (c.autoLogin && !shared.entry) await sharedEntry(c);
+  return { configured: !!(user && process.env.LIVE_LOGIN_PASS), on: c.autoLogin, user: user.replace(/^(.{2}).*(@.*)$/, '$1***$2'),
+    ok: !!shared.entry, since: shared.at || null, error: shared.error || '' };
+};
 module.exports.events = () => events.slice().reverse();
 module.exports.hostGuard = hostGuard;
