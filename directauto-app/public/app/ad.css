@@ -1234,8 +1234,8 @@ button.ad-bside__it:focus-visible { outline: 2px solid var(--focus); outline-off
 .ad-nav__brand { display: inline-flex; align-items: center; }
 .ad-auth .ad-logo__img { margin-bottom: 4px; }
 
-/* ============ Shorter footer on phones ============ */
-@media (max-width: 640px) {
+/* ============ Shorter footer on phones and tablets ============ */
+@media (max-width: 900px) {
   .ad-footer { padding: 26px 0 14px; }
   .ad-footer__top { grid-template-columns: 1fr 1fr; gap: 18px 16px; }
   .ad-footer__brand p { margin: 10px 0 14px; font-size: 13.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -1247,6 +1247,17 @@ button.ad-bside__it:focus-visible { outline: 2px solid var(--focus); outline-off
   .ad-footer__makes { display: none; }
   .ad-footer__bottom { flex-direction: column; gap: 0; margin-top: 12px; font-size: 12.5px; }
   .ad-footer__bottom a { padding: 6px 2px; }
+  /* Compact: each link group is one wrapped line of links, contact details in one column (no broken email). */
+  .ad-footer__top { grid-template-columns: 1fr; gap: 14px; }
+  .ad-footer__col h4 { margin: 0 0 4px; }
+  .ad-footer__col ul { display: flex; flex-wrap: wrap; gap: 0 16px; }
+  .ad-footer li a { padding: 4px 0; }
+  .ad-footer__brand p { display: none; }                  /* the short blurb: the logo and the links say enough here */
+  .ad-footer__brand .ad-label { margin-top: 12px; }
+  .ad-footer__col:last-child { padding-top: 12px; }
+  .ad-footer__contact { display: grid; grid-template-columns: 1fr; gap: 6px; }
+  .ad-footer__contact li { overflow-wrap: normal; }
+  .ad-footer__bottom { flex-direction: row; flex-wrap: wrap; gap: 0 12px; padding-right: 64px; }
 }
 
 /* Complete themes picker (admin) */
@@ -1566,3 +1577,6 @@ button.ad-bside__it:focus-visible { outline: 2px solid var(--focus); outline-off
 .ad-btn-wa, .ad-btn-wa:visited { background: #25d366; border-color: #25d366; color: #fff; }
 .ad-btn-wa:hover { background: #1ebe5a; border-color: #1ebe5a; color: #fff; }
 .ad-btn-wa:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+/* Tablets: the floating theme and WhatsApp buttons sit over the footer corners, so keep its last line above them. */
+@media (min-width: 641px) and (max-width: 900px) { .ad-footer { padding-bottom: 80px; } }
