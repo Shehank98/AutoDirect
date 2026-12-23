@@ -25,10 +25,16 @@ async function upsertProfile(decoded) {
        SET email = EXCLUDED.email,
            is_admin = profiles.is_admin OR EXCLUDED.is_admin,
            updated_at = now()
-     RETURNING *`,
+     RETURNING *, (xmax = 0) AS is_new`,
     [decoded.uid, email, decoded.name || '', ADMIN_EMAILS.includes(email) && verified, verified]
   );
-  return rows[0];
+  const row = rows[0];
+  if (row && row.is_new && !row.is_admin) {
+    // A brand-new customer account: tell the team (never blocks sign-in).
+    require('./mailer').send('signup', { email, name: decoded.name || '', at: new Date().toISOString() }).catch(() => {});
+  }
+  if (row) delete row.is_new;
+  return row;
 }
 
 // Populates req.user when a valid token is present; never blocks the request.
@@ -64,4 +70,4 @@ function requireAdmin(req, res, next) {
 // True when ADMIN_EMAILS names at least one owner, so the first admin can be created.
 const adminEmailsConfigured = () => ADMIN_EMAILS.length > 0;
 
-module.exports = { attachUser, requireAuth, requireAdmin, adminEmailsConfigured, ownerEmails: () => ADMIN_EMAILS.slice() };
+module.exports = { attachUser, requireAuth, requireAdmin, adminEmailsConfigured, ownerEmails: () => ADMIN_EMAILS.slice(), upsertProfile };

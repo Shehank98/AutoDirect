@@ -1,6 +1,7 @@
 // Email through a Google Apps Script web app (see docs/email/). The server posts a small JSON event to the
 // script and the script sends the emails from your Google account:
-//   inquiry / auction_request / newsletter  -> alert to the team (and a "we received it" email to the customer)
+//   inquiry / auction_request / newsletter / signup / backup -> alert to the team (info@directauto.lk + Admin extras)
+//                                            (and a "we received it" email to the customer)
 //   stage                                    -> an email to the customer when their order moves to a new stage
 //
 //   APPS_SCRIPT_URL      the web app URL that ends in /exec
@@ -11,6 +12,9 @@ const settings = require('./settings');
 
 const EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 const STAGES = ['Requested', 'Bidding', 'Won', 'LC opened', 'Shipped', 'Arrived', 'Delivered'];
+
+// Team alerts always go to the business inbox, plus any extra addresses added in Admin > Site details.
+const TEAM_EMAIL = () => (process.env.TEAM_EMAIL || 'info@directauto.lk').trim().toLowerCase();
 
 const url = () => (process.env.APPS_SCRIPT_URL || '').trim();
 const secret = () => (process.env.APPS_SCRIPT_SECRET || '').trim();
@@ -23,7 +27,11 @@ async function siteInfo() {
   const phone = o.phone || process.env.SITE_PHONE || '+94 768 65 65 15';
   const wa = o.whatsapp || (process.env.SITE_WHATSAPP || phone).replace(/[^0-9]/g, '');
   return {
-    name: 'Direct Auto', phone, whatsapp: wa, email: o.email || process.env.SITE_EMAIL || '',
+    name: 'Direct Auto', phone, whatsapp: wa, email: o.email || process.env.SITE_EMAIL || TEAM_EMAIL(),
+    // Who gets team alerts (the script falls back to its own ADMIN_EMAILS only if this is empty), and where
+    // customers' replies go.
+    teamEmails: [...new Set([TEAM_EMAIL(), ...String(o.teamEmails || '').split(',').map((x) => x.trim().toLowerCase())].filter(validEmail))],
+    replyTo: TEAM_EMAIL(),
     url: (process.env.SITE_URL || '').replace(/\/+$/, ''),
     notifyCustomers: o.notifyCustomers !== false,           // Admin > Site details switch (on by default)
   };
@@ -49,4 +57,4 @@ async function send(event, data) {
   }
 }
 
-module.exports = { send, enabled, validEmail, STAGES };
+module.exports = { send, enabled, validEmail, STAGES, siteInfo, TEAM_EMAIL };

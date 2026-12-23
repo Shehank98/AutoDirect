@@ -654,7 +654,7 @@
   }
   function on(f, k) { return f[k] === "" || f[k] == null ? true : f[k] !== false; }
 
-  var SITE_KEYS = ["notifyCustomers", "liveAutoLogin", "seoTitle", "seoDescription", "googleVerify", "phone", "email", "whatsapp", "address", "hours", "instagram", "whatsappMessage", "showWhatsapp", "liveAuctionUrl", "liveAuctionHint", "liveProxy", "liveCropTop", "liveCropBottom", "liveCropLeft", "liveCropRight", "topbarText", "footerText"];
+  var SITE_KEYS = ["notifyCustomers", "teamEmails", "liveAutoLogin", "seoTitle", "seoDescription", "googleVerify", "phone", "email", "whatsapp", "address", "hours", "instagram", "whatsappMessage", "showWhatsapp", "liveAuctionUrl", "liveAuctionHint", "liveProxy", "liveCropTop", "liveCropBottom", "liveCropLeft", "liveCropRight", "topbarText", "footerText"];
   /* A picture of the live auction site with draggable edges: whatever is shaded is hidden from visitors. */
   // Asks our server to open the Live auction link itself and shows what came back, so a stuck or blank proxy can be explained.
   // Shared Carvector login: on/off switch plus whether the server could sign in (the email and password live in Railway Variables).
@@ -791,7 +791,11 @@
           h(A.TextField, { label: "Home page title", value: f.seoTitle, onChange: set("seoTitle"), placeholder: "Import Cars from Japan to Sri Lanka" }),
           h(A.TextField, { label: "Description", multiline: true, rows: 3, value: f.seoDescription, onChange: set("seoDescription"), placeholder: "Browse imported cars in stock or let Direct Auto bid for your exact car at Japanese auctions…", hint: "One or two sentences. Search engines may take a few days to show a change." })),
           h(A.TextField, { label: "Google Search Console code", optional: true, value: f.googleVerify, onChange: set("googleVerify"), placeholder: "e.g. 4kJ2y...", hint: "In Search Console, add the site, choose the HTML tag method and paste only the content=\"...\" code here. It proves to Google that you own the site." }),
-        h(Card, { title: "Emails to customers", text: "Sent through the Google mail script when the customer left an email address." },
+        h(Card, { title: "Emails to the team", text: "New inquiries, auction requests, new customer accounts, newsletter sign-ups and backups." },
+          h("p", { className: "ad-small" }, "Always sent to ", h("b", null, "info@directauto.lk"), "."),
+          h(A.TextField, { label: "Also send team emails to", optional: true, value: f.teamEmails, onChange: set("teamEmails"), placeholder: "you@gmail.com, sales@directauto.lk",
+            hint: "Up to 5 addresses, separated by commas. Use the \u201cSend test email\u201d button to check they arrive." })),
+        h(Card, { title: "Emails to customers", text: "Sent through the Google mail script when the customer left an email address. When a customer replies, the reply goes to info@directauto.lk." },
           h(A.Switch, { label: "Email customers a receipt when they send a message or request", checked: on(f, "notifyCustomers"), onChange: tog("notifyCustomers") }),
           h("p", { className: "ad-small ad-muted" }, "This switch also controls the order-stage emails (Bidding, Won, Shipped and so on) sent from Inquiries and Auction requests. Emails to the team are always sent.")),
         h(Card, { title: "Header and footer text" },

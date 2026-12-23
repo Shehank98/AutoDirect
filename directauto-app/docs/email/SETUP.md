@@ -19,7 +19,7 @@ The website sends each event to a small Google Apps Script. The script sends the
 ## 2. Add two secrets
 1. Click the gear icon (**Project settings**). Under **Script properties**, choose **Add script property**:
    - `SECRET`: a long random text, 20 characters or more. Keep a copy.
-   - `ADMIN_EMAILS`: who receives the team emails, comma separated. Example: `owner@gmail.com, sales@yourdomain.lk`.
+   - `ADMIN_EMAILS` (optional backup): the website now sends the team list itself (info@directauto.lk plus the extra addresses in Admin > Site details > Email). This is only used if that list is ever empty.
 
 ## 3. Publish it as a web app
 1. Click **Deploy > New deployment**. Click the gear next to "Select type" and choose **Web app**.

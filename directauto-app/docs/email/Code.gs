@@ -3,7 +3,7 @@
  *
  * The website posts an event here and this script sends the emails from your Google account:
  *   inquiry, auction_request   -> an email to the team, and a "we received it" email to the customer
- *   newsletter                 -> an email to the team
+ *   newsletter, signup         -> an email to the team (new subscriber / new customer account)
  *   stage                      -> an email to the customer when their order moves to a new stage
  *   verify_email               -> "Confirm your email" link, sent from your address (not Firebase's)
  *   password_reset             -> "Reset your password" link, sent from your address
@@ -12,7 +12,8 @@
  *
  * Setup steps are in SETUP.md. Script properties needed (Project settings > Script properties):
  *   SECRET        a long random text (the same value goes into APPS_SCRIPT_SECRET on the server)
- *   ADMIN_EMAILS  who gets the team emails, comma separated
+ *   ADMIN_EMAILS  backup list for the team emails, comma separated. The website now sends the list itself
+ *                 (info@directauto.lk + the extra addresses in Admin > Site details), so this is used only if that is empty.
  */
 
 var BRAND = '#0e4f45';                       // button and accents
@@ -33,7 +34,9 @@ function doPost(e) {
 
     var site = body.site || {};
     var d = body.data || {};
-    var team = list_(props.getProperty('ADMIN_EMAILS'));
+    // Team addresses come from the website (info@directauto.lk + Admin extras); ADMIN_EMAILS is the fallback.
+    var team = (site.teamEmails || []).filter(function (x) { return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(String(x)); });
+    if (!team.length) team = list_(props.getProperty('ADMIN_EMAILS'));
     var sent = [];
 
     if (body.event === 'inquiry') {
@@ -67,6 +70,14 @@ function doPost(e) {
         subject: 'New newsletter subscriber',
         title: 'New newsletter subscriber',
         rows: [['Email', d.email], ['Name', d.name]]
+      }));
+    } else if (body.event === 'signup') {
+      sent = sent.concat(toTeam_(team, site, {
+        subject: 'New customer account: ' + (d.name || d.email),
+        title: 'New customer account',
+        intro: 'Someone just created an account on the website.',
+        rows: [['Name', d.name], ['Email', d.email]],
+        replyTo: d.email
       }));
     } else if (body.event === 'stage') {
       sent = sent.concat(stage_(site, d));
@@ -109,7 +120,7 @@ function doPost(e) {
 
 // Email to the team. Reply goes straight to the customer when they left an email address.
 function toTeam_(team, site, o) {
-  if (!team.length) throw new Error('ADMIN_EMAILS is empty in the script properties.');
+  if (!team.length) throw new Error('No team email address (website list and ADMIN_EMAILS are both empty).');
   var button = site.url ? { label: 'Open admin', url: site.url + '/admin' } : null;
   send_(team, o.subject, page_(site, { title: o.title, intro: o.intro, rows: o.rows, button: button, audience: 'team' }), o.replyTo);
   return team;
@@ -123,7 +134,7 @@ function receipt_(site, d, o) {
     title: 'We received your ' + (o.subject.indexOf('auction') > -1 ? 'request' : 'message'),
     intro: 'Hi ' + first + ', ' + o.intro.charAt(0).toLowerCase() + o.intro.slice(1),
     rows: o.rows, button: whatsapp_(site), audience: 'customer'
-  }), site.email);
+  }), site.replyTo || site.email);
   return [d.email];
 }
 
@@ -135,13 +146,13 @@ function account_(site, d, o) {
     title: o.title, intro: o.intro, rows: [], button: { label: o.label, url: d.link },
     note: 'The link can only be used once. If the button does not work, copy this address into your browser:<br><span style="word-break:break-all;color:#3b4047">' + esc_(d.link) + '</span><br><br>' + esc_(o.footnote),
     audience: 'customer'
-  }), site.email);
+  }), site.replyTo || site.email);
   return [d.email];
 }
 
 // The website backup, attached as a file. It holds customer details, so it only goes to the team addresses.
 function backup_(team, site, d) {
-  if (!team.length) throw new Error('ADMIN_EMAILS is empty in the script properties.');
+  if (!team.length) throw new Error('No team email address (website list and ADMIN_EMAILS are both empty).');
   var rows = (d.summary || []).map(function (r) { return [r[0].charAt(0).toUpperCase() + r[0].slice(1), r[1]]; });
   rows.push(['File size', (d.sizeMb || 0) + ' MB']);
   var fileName = d.filename || 'backup.zip';
@@ -180,7 +191,7 @@ function stage_(site, d) {
     stage: i,
     rows: [['Reference', d.ref], ['Car', d.car], ['Expected in Colombo', d.eta ? date_(d.eta) : ''], ['Note from us', d.note]],
     button: whatsapp_(site), audience: 'customer'
-  }), site.email);
+  }), site.replyTo || site.email);
   return [d.email];
 }
 

@@ -12,7 +12,7 @@ const router = express.Router();
 // Public contact details and links (header, footer, Contact page, Live auction). Override with env vars.
 const site = () => ({
   phone: process.env.SITE_PHONE || '+94 768 65 65 15',
-  email: process.env.SITE_EMAIL || 'info@directautoimport.lk',
+  email: process.env.SITE_EMAIL || 'info@directauto.lk',
   whatsapp: (process.env.SITE_WHATSAPP || process.env.SITE_PHONE || '+94 768 65 65 15').replace(/[^0-9]/g, ''),
   address: process.env.SITE_ADDRESS || 'Malabe showroom · Colombo 07 office',
   hours: process.env.SITE_HOURS || 'Mon-Sat · 9.00-6.00',
