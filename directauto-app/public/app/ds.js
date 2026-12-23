@@ -194,21 +194,8 @@
     (c.brands || []).forEach(function (b) { ALL_MAKES[b.name] = b.models || []; if (b.count > 0) MAKES[b.name] = b.models || []; });
     Object.assign(SITE, c.site || {});
   }
-  var GLOSSARY = [
-    { term: "Highest bidder wins", cat: "Auction", def: "Japanese car auctions work like any other auction: the highest bidder wins the lot." },
-    { term: "Proxy bidding", cat: "Auction", def: "Bids are placed by proxy, so even with a high maximum you only pay just over the next-highest bidder.", example: "Your maximum is ¥500,000 and the next-highest bid is ¥400,000, you win at ¥401,000, not ¥500,000." },
-    { term: "Auction sheet", cat: "Auction", def: "The inspection report written at the auction house (USS, TAA, JU…). It records grade, first registration, mileage, chassis number and every scratch, dent and repair. We share the original with an English translation before every bid." },
-    { term: "Auction grade", cat: "Auction", def: "The overall score on the auction sheet, from S (as new) through 6, 5, 4.5, 4, 3.5 down to R/RA (repaired). Interior is graded separately A-E." },
-    { term: "Bid price", cat: "Auction", def: "The highest price a bidder is willing to pay for a lot." },
-    { term: "FOB (Free on Board)", cat: "Pricing", def: "The vehicle price plus transport, insurance and loading costs up to the port of departure in Japan." },
-    { term: "C&F (Cost and Freight)", cat: "Pricing", def: "The vehicle price including all costs and freight to the destination port (Colombo)." },
-    { term: "CIF (Cost, Insurance and Freight)", cat: "Pricing", def: "Vehicle price, insurance during delivery and shipping freight. Risk passes to the buyer after delivery at the destination port." },
-    { term: "LC (Letter of Credit)", cat: "Payment & docs", def: "A bank guarantee used to pay for the vehicle. The LC is opened within 7 days of the pro-forma invoice; we help prepare the bank documents." },
-    { term: "Pro-forma invoice", cat: "Payment & docs", def: "The preliminary invoice issued after a successful bid. Your bank needs it to open the LC." },
-    { term: "B/L (Bill of Lading)", cat: "Payment & docs", def: "The official shipping document signed by the carrier, listing the cargo in transit from Japan to Sri Lanka." },
-    { term: "Arrival date", cat: "Shipping", def: "The date the vessel is due at the port of delivery, usually about 20 days after loading." },
-    { term: "Clearance agent", cat: "Shipping", def: "A nominated third party who clears the vehicle through Sri Lanka Customs. Duty and levies are paid directly to Customs." }
-  ];
+  var GLOSSARY = (window.DA_CONTENT || {}).GLOSSARY || [];
+
 
   /* ---------- Icon ---------- */
   var ICONS = {
@@ -549,7 +536,8 @@
     { id: "buy", label: "How to buy", children: [
       { id: "buy", label: "Buying process", text: "Five steps, 30-45 days" },
       { id: "sheet", label: "Reading an auction sheet", text: "Grades & damage codes decoded" },
-      { id: "vocab", label: "Import vocabulary", text: "FOB, CIF, LC and more" }] },
+      { id: "vocab", label: "Import vocabulary", text: "FOB, CIF, LC and more" },
+      { id: "faq", label: "FAQ", text: "Duty, timelines, deposits" }] },
     { id: "duty", label: "Duty calculator" },
     { id: "compare", label: "Compare" },
     { id: "about", label: "About", hidden: true },
@@ -611,7 +599,7 @@
   }
 
   /* ---------- SiteFooter ---------- */
-  var FOOT_ROUTES = { "Ex Stock": "stock", "Live auction": "auction", "Compare vehicles": "compare", "Request a bid": "request", "Duty calculator": "duty", "How to buy": "buy", "Reading an auction sheet": "sheet", "Import vocabulary": "vocab", "About us": "about", "Contact us": "contact", "Sign in": "login", "Create account": "register", "My inquiries": "account", "Auction requests": "account", "Staff admin": "admin" };
+  var FOOT_ROUTES = { "Ex Stock": "stock", "Live auction": "auction", "Compare vehicles": "compare", "Request a bid": "request", "Duty calculator": "duty", "How to buy": "buy", "Reading an auction sheet": "sheet", "Import vocabulary": "vocab", "FAQ": "faq", "About us": "about", "Contact us": "contact", "Sign in": "login", "Create account": "register", "My inquiries": "account", "Auction requests": "account", "Staff admin": "admin" };
   function SiteFooter(p) {
     var s = useState(""), email = s[0], setEmail = s[1];
     var d = useState("idle"), state = d[0], setState = d[1];
@@ -623,7 +611,7 @@
     }
     var cols = [
       ["Buy", ["Ex Stock", "Live auction", "Duty calculator", "Compare vehicles", "Request a bid"]],
-      ["Learn", ["How to buy", "Reading an auction sheet", "Import vocabulary", "About us", "Contact us"].filter(function (x) { return x !== "About us" || SITE.showAbout === true; })],
+      ["Learn", ["How to buy", "Reading an auction sheet", "Import vocabulary", "FAQ", "About us", "Contact us"].filter(function (x) { return x !== "About us" || SITE.showAbout === true; })],
       ["Account", ["Sign in", "Create account", "My inquiries", "Auction requests"]]
     ].filter(function (c) { return c[0] !== "Account" || (HOOKS.authOn && HOOKS.authOn()); });
     return h("footer", { className: "ad-footer" },
@@ -1334,13 +1322,8 @@
   }
 
   /* ---------- ProcessSteps ---------- */
-  var STEPS = [
-    { t: "Select your vehicle", d: "Day 1-3", icon: "search", body: "We learn what you need, then review thousands of lots from reputed auction houses to shortlist the right car at the right price." },
-    { t: "Bid at auction", d: "Weekly", icon: "gavel", body: "After a 100% refundable deposit we send the original auction sheet with an English translation, photos and a bid amount for your approval. If the car sells below your bid, you keep the difference." },
-    { t: "Pay by LC", d: "Within 7 days", icon: "doc", body: "Open a Letter of Credit within 7 days of the pro-forma invoice. We prepare the bank documents with you." },
-    { t: "Shipping", d: "~20 days at sea", icon: "ship", body: "Export certificate and inspections done, the vehicle is loaded. Duty and levies go directly to Sri Lanka Customs via a nominated clearance agent." },
-    { t: "Delivery", d: "30-45 days total", icon: "car", body: "Cleared, registered and handed over. Track every stage in My account." }
-  ];
+  var STEPS = (window.DA_CONTENT || {}).STEPS || [];
+
   var STEP_ICONS = ["search", "gavel", "doc", "ship", "car"];
   function steps() {
     return siteList("buySteps", STEPS).map(function (x, k) { return { t: x.t, d: x.d, body: x.body, icon: x.icon || STEP_ICONS[Math.min(k, STEP_ICONS.length - 1)] }; });

@@ -1580,3 +1580,13 @@ button.ad-bside__it:focus-visible { outline: 2px solid var(--focus); outline-off
 
 /* Tablets: the floating theme and WhatsApp buttons sit over the footer corners, so keep its last line above them. */
 @media (min-width: 641px) and (max-width: 900px) { .ad-footer { padding-bottom: 80px; } }
+
+/* FAQ page */
+.ad-faqlist { display: grid; gap: 10px; }
+.ad-faqitem { border: 1px solid var(--line); border-radius: 14px; background: var(--surface-200); }
+.ad-faqitem summary { list-style: none; cursor: pointer; padding: 16px 44px 16px 18px; position: relative; }
+.ad-faqitem summary::-webkit-details-marker { display: none; }
+.ad-faqitem summary::after { content: "+"; position: absolute; right: 18px; top: 50%; transform: translateY(-50%); font: 600 22px/1 var(--font-sans); color: var(--brand); }
+.ad-faqitem[open] summary::after { content: "\2212"; }
+.ad-faqitem__q { margin: 0; font: 650 16px/1.35 var(--font-sans); color: var(--ink); }
+.ad-faqitem p { margin: 0; padding: 0 18px 18px; color: var(--ink-muted); line-height: 1.6; }

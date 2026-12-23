@@ -199,6 +199,7 @@ router.post('/vehicles', async (req, res, next) => {
       `INSERT INTO vehicle (${cols.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING *`, params
     );
     res.status(201).json(rows[0]);
+    require('../indexnow').ping([`/our-stock/${encodeURIComponent(rows[0].seo_url)}`, '/our-stock', '/']);
   } catch (e) { next(e); }
 });
 
@@ -218,6 +219,7 @@ router.put('/vehicles/:id', async (req, res, next) => {
     const { rows } = await db.query(
       `UPDATE vehicle SET ${set.join(', ')} WHERE id = $${params.length} RETURNING *`, params
     );
+    if (rows.length) require('../indexnow').ping([`/our-stock/${encodeURIComponent(rows[0].seo_url)}`, '/our-stock']);
     if (!rows.length) return res.status(404).json({ error: 'Vehicle not found.' });
     if (before) {
       const kept = new Set(rows[0].images);

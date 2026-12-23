@@ -23,9 +23,11 @@ const PAGES = {
   '/vocabulary': ['Car Import Terms Explained (FOB, CIF, LC)', 'FOB, CIF, LC, auction grade and other car import terms explained in plain English for buyers in Sri Lanka.', 'Car import terms explained', 'Vocabulary'],
   '/about-us': ['About Us | Car Importers in Sri Lanka', 'Direct Auto imports quality vehicles from Japan, Australia and the UK to Sri Lanka with honest pricing and no hidden fees. Showroom in Malabe, office in Colombo 07.', 'About Direct Auto', 'About us'],
   '/contact-us': ['Contact Us | Car Import Showroom in Malabe', 'Call, WhatsApp or visit the Direct Auto showroom in Malabe and our office in Colombo 07 to import your next car from Japan.', 'Contact Direct Auto', 'Contact'],
+  '/faq': ['Car Import FAQ: Japan to Sri Lanka', 'Answers on importing a car from Japan to Sri Lanka: how long it takes, import duty, refundable deposits, auction sheets, LC payment and tracking.', 'Importing a car to Sri Lanka: your questions', 'FAQ'],
   '/compare': ['Compare vehicles', 'Compare up to four imported cars side by side.', 'Compare vehicles', 'Compare'],
 };
-const NAV = ['/', '/our-stock', '/live-auction', '/duty-calculator', '/how-to-buy', '/request-a-bid', '/how-to-read-auction-sheet', '/vocabulary', '/about-us', '/contact-us'];
+const NAV = ['/', '/our-stock', '/live-auction', '/duty-calculator', '/how-to-buy', '/request-a-bid', '/how-to-read-auction-sheet', '/vocabulary', '/faq', '/about-us', '/contact-us'];
+const CONTENT = require('../public/app/content.js');   // the same guide text the pages show
 
 const BOOT = '<div class="ad-boot"><span class="ad-spinner" aria-hidden="true"></span>Loading Direct Auto…</div>';
 // Loading screen laid over the page text, so visitors see the usual spinner (not unstyled text) until the app
@@ -93,7 +95,7 @@ function render(req, catalog) {
     car && car.img && /^https:\/\/(firebasestorage|storage)\.googleapis\.com\//.test(car.img)
       ? `<link rel="preload" as="image" fetchpriority="high" href="${esc(`/api/img?w=1200&u=${encodeURIComponent(car.img)}`)}">` : '',
     ...[dealerLd(base, info), pathname === '/' ? { '@context': 'https://schema.org', '@type': 'WebSite', name: NAME, url: `${base}/` } : null,
-      ld, car ? crumbs(base, [['Home', '/'], ['Ex Stock', '/our-stock'], [title, pathname]]) : (pathname !== '/' && PAGES[pathname] ? crumbs(base, [['Home', '/'], [PAGES[pathname][3], pathname]]) : null)]
+      ld, guideLd(base, pathname, o), car ? crumbs(base, [['Home', '/'], ['Ex Stock', '/our-stock'], [title, pathname]]) : (pathname !== '/' && PAGES[pathname] ? crumbs(base, [['Home', '/'], [PAGES[pathname][3], pathname]]) : null)]
       .filter(Boolean).map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`),
   ].filter(Boolean).join('\n  ');
 
@@ -121,6 +123,18 @@ function crumbs(base, items) {
     itemListElement: items.map(([name, p], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${base}${p === '/' ? '/' : p}` })) };
 }
 
+// FAQ markup on /faq (and the top questions on the home page); HowTo on /how-to-buy; glossary on /vocabulary.
+function list(o, key, fallback) { return Array.isArray(o[key]) && o[key].length ? o[key] : fallback; }
+function guideLd(base, pathname, o) {
+  if (pathname === '/faq') return { '@context': 'https://schema.org', '@type': 'FAQPage',
+    mainEntity: CONTENT.FAQ.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a } })) };
+  if (pathname === '/how-to-buy') return { '@context': 'https://schema.org', '@type': 'HowTo', name: 'How to import a car from Japan to Sri Lanka',
+    totalTime: 'P45D', step: list(o, 'buySteps', CONTENT.STEPS).map((s, i) => ({ '@type': 'HowToStep', position: i + 1, name: s.t, text: s.body || s.t, url: `${base}/how-to-buy` })) };
+  if (pathname === '/vocabulary') return { '@context': 'https://schema.org', '@type': 'DefinedTermSet', name: 'Car import terms', url: `${base}/vocabulary`,
+    hasDefinedTerm: list(o, 'glossaryItems', CONTENT.GLOSSARY).map((t) => ({ '@type': 'DefinedTerm', name: t.term, description: t.def })) };
+  return null;
+}
+
 // Plain HTML version of a page: menu links, heading, summary and the main facts (cars, prices, contact details).
 function pageText({ pathname, heading, desc, car, catalog, info }) {
   const link = (p, t) => `<a href="${esc(p)}">${esc(t)}</a>`;
@@ -135,15 +149,27 @@ function pageText({ pathname, heading, desc, car, catalog, info }) {
   } else if (pathname === '/' || pathname === '/our-stock') {
     const list = pathname === '/' ? cars.slice(0, 12) : cars;
     main = list.length ? `<h2>${pathname === '/' ? 'Latest cars in stock' : `${cars.length} cars in stock`}</h2><ul>${list.map(carLink).join('')}</ul>` : '';
+    if (pathname === '/' ) main += `<h2>How importing works</h2><ol>${CONTENT.STEPS.map((s) => `<li><b>${esc(s.t)}</b> (${esc(s.d)}): ${esc(s.body)}</li>`).join('')}</ol>` +
+      `<h2>Common questions</h2>${CONTENT.FAQ.slice(0, 4).map((x) => `<h3>${esc(x.q)}</h3><p>${esc(x.a)}</p>`).join('')}<p>${link('/faq', 'All questions')}</p>`;
     if (pathname === '/our-stock' && catalog && catalog.brands) main += `<h2>Brands</h2><p>${esc(catalog.brands.filter((b) => b.count).map((b) => `${b.name} (${b.count})`).join(', '))}</p>`;
   }
+  const o = (catalog && catalog.overrides) || {};
+  if (pathname === '/faq') main = CONTENT.FAQ.map((x) => `<h2>${esc(x.q)}</h2><p>${esc(x.a)}</p>`).join('');
+  if (pathname === '/how-to-buy') main = `<ol>${list(o, 'buySteps', CONTENT.STEPS).map((s) => `<li><h2>${esc(s.t)}</h2>${s.d ? `<p>${esc(s.d)}</p>` : ''}<p>${esc(s.body || '')}</p></li>`).join('')}</ol>`;
+  if (pathname === '/vocabulary') main = `<dl>${list(o, 'glossaryItems', CONTENT.GLOSSARY).map((t) => `<dt>${esc(t.term)}</dt><dd>${esc(t.def)}${t.example ? ` ${esc(t.example)}` : ''}</dd>`).join('')}</dl>`;
+  if (pathname === '/duty-calculator') main = '<h2>Which taxes apply to an imported car in Sri Lanka</h2><ul>' +
+    ['Customs Import Duty (CID): a percentage of the CIF value', 'Customs Duty Surcharge (SUR): a percentage of the customs duty', 'Excise Duty (XID): by engine capacity (cc) or motor power (kW), fuel type and age',
+      'Luxury Tax (LXT): on the part of the CIF value above a threshold for the fuel type', 'VAT and SSCL: on the CIF value plus 10%, customs duty, surcharge and excise', 'Entitlement levy and customs fees']
+      .map((x) => `<li>${esc(x)}</li>`).join('') + `</ul><p>Enter the fuel type, CIF value and engine size to see the full breakdown, with live JPY, USD, AUD, GBP, EUR and CNY exchange rates. ${link('/faq', 'Questions about import duty')}</p>`;
   return `<div class="ad-seo"><nav>${NAV.map((p) => link(p, PAGES[p][3])).join(' · ')}</nav>
 <main><h1>${esc(heading)}</h1><p>${esc(desc)}</p>${main}</main>
 <footer><p>${esc(NAME)} · ${esc(info.address || '')} · ${link(`tel:${String(info.phone || '').replace(/[^+0-9]/g, '')}`, info.phone || '')} · ${esc(info.email || '')} · ${esc(info.hours || '')}</p></footer></div>`;
 }
 
+// AI assistants (ChatGPT, Claude, Perplexity, Gemini) are welcome to read and cite the public pages.
+const AI_BOTS = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot-Extended', 'Bingbot'];
 function robots(req) {
-  return ['User-agent: *', 'Disallow: /admin', 'Disallow: /api/', 'Disallow: /my-account', 'Disallow: /live-proxy/', '', `Sitemap: ${baseUrl(req)}/sitemap.xml`, ''].join('\n');
+  return [...AI_BOTS.flatMap((b) => [`User-agent: ${b}`, 'Allow: /', 'Disallow: /admin', 'Disallow: /api/', 'Disallow: /my-account', 'Disallow: /live-proxy/', '']), 'User-agent: *', 'Disallow: /admin', 'Disallow: /api/', 'Disallow: /my-account', 'Disallow: /live-proxy/', '', `Sitemap: ${baseUrl(req)}/sitemap.xml`, ''].join('\n');
 }
 
 function sitemap(req, catalog) {
@@ -157,4 +183,18 @@ function sitemap(req, catalog) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`;
 }
 
-module.exports = { render, robots, sitemap };
+// /llms.txt: a plain summary of the business and its key pages for AI assistants (llmstxt.org format).
+function llms(req, catalog) {
+  const base = baseUrl(req);
+  const info = { ...siteDefaults(), ...((catalog && catalog.overrides) || {}) };
+  const cars = ((catalog && catalog.vehicles) || []).filter((v) => v.seo && v.status !== 'Sold').slice(0, 40);
+  return [`# ${NAME}`, '',
+    `> ${NAME} imports cars to Sri Lanka from Japanese auctions (and from Australia and the UK). We bid for the exact car a customer wants, translate the auction sheet before every bid, ship to Colombo, clear customs and register the car. We also sell imported cars already in Sri Lanka (Ex Stock).`, '',
+    `Contact: ${info.phone || ''} (call or WhatsApp), ${info.email || ''}. ${info.address || ''}. Hours: ${info.hours || ''}.`, '',
+    '## Key pages', ...NAV.filter((p) => p !== '/').map((p) => `- [${PAGES[p][3]}](${base}${p}): ${PAGES[p][1]}`), '',
+    '## Frequently asked questions', ...CONTENT.FAQ.flatMap((x) => [`### ${x.q}`, x.a, '']),
+    cars.length ? '## Cars in stock now' : '', ...cars.map((v) => `- [${carTitle(v)} ${v.grade || ''}`.trim() + `](${base}/our-stock/${encodeURIComponent(v.seo)}): ${money(v.price)}${v.mileage ? `, ${v.mileage.toLocaleString('en-US')} km` : ''}${v.fuel ? `, ${v.fuel}` : ''}`), '',
+  ].join('\n');
+}
+
+module.exports = { render, robots, sitemap, llms };

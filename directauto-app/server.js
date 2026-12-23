@@ -89,7 +89,22 @@ app.use('/api', api);
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const seo = require('./src/seo');
 const { getCatalog, siteDefaults } = require('./src/routes/catalog');
+// One public address: visits to another host name (for example the railway.app address) move to SITE_URL with a
+// permanent redirect, so Google ranks a single site. API, proxy, health checks and the second proxy address are left alone.
+const CANON = (() => { try { return new URL(process.env.SITE_URL || ''); } catch (_e) { return null; } })();
+app.use((req, res, next) => {
+  if (!CANON || !/^https?:$/.test(CANON.protocol) || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
+  const host = String(req.get('host') || '').toLowerCase();
+  if (!host || host === CANON.host.toLowerCase() || /^(localhost|127\.|\[::1\])/.test(host)) return next();
+  if (/^\/(api|live-proxy|healthz?)(\/|$)/.test(req.path)) return next();
+  try { if (process.env.LIVE_PROXY_ORIGIN && new URL(process.env.LIVE_PROXY_ORIGIN).host.toLowerCase() === host) return next(); } catch (_e) { /* ignore */ }
+  res.redirect(301, CANON.origin + req.originalUrl);
+});
 app.get('/robots.txt', (req, res) => res.type('text/plain').send(seo.robots(req)));
+app.get('/llms.txt', async (req, res, next) => {
+  try { res.type('text/plain; charset=utf-8').send(seo.llms(req, await getCatalog().catch(() => null))); } catch (e) { next(e); }
+});
+app.get('/:k([a-f0-9]{8,128}).txt', require('./src/indexnow').keyRoute);   // IndexNow key file
 app.get('/sitemap.xml', async (req, res, next) => {
   try { res.type('application/xml').send(seo.sitemap(req, await getCatalog().catch(() => null))); } catch (e) { next(e); }
 });

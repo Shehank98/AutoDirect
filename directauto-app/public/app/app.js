@@ -39,11 +39,11 @@
 
   /* ------------------------------------------------------------------ routes */
   var PATHS = { home: "/", stock: "/our-stock", compare: "/compare", auction: "/live-auction", request: "/request-a-bid", buy: "/how-to-buy", duty: "/duty-calculator",
-    sheet: "/how-to-read-auction-sheet", vocab: "/vocabulary", about: "/about-us", contact: "/contact-us", login: "/login", register: "/register",
+    sheet: "/how-to-read-auction-sheet", vocab: "/vocabulary", faq: "/faq", about: "/about-us", contact: "/contact-us", login: "/login", register: "/register",
     account: "/my-account", admin: "/admin", authaction: "/auth-action" };
   // Browser-tab and Google titles; keep in step with PAGES in src/seo.js (the server sends the same ones).
   var TITLES = { home: "Import Cars from Japan to Sri Lanka", stock: "Imported Cars for Sale in Sri Lanka | Ex Stock", compare: "Compare vehicles", auction: "Live Japanese Car Auctions for Sri Lanka", request: "Request a Bid at Japanese Car Auctions",
-    buy: "How to Import a Car from Japan to Sri Lanka", duty: "Vehicle Import Duty Calculator Sri Lanka 2026", sheet: "How to Read a Japanese Auction Sheet", vocab: "Car Import Terms Explained (FOB, CIF, LC)", about: "About Us | Car Importers in Sri Lanka", contact: "Contact Us | Car Import Showroom in Malabe", login: "Sign in", register: "Create account",
+    buy: "How to Import a Car from Japan to Sri Lanka", duty: "Vehicle Import Duty Calculator Sri Lanka 2026", sheet: "How to Read a Japanese Auction Sheet", vocab: "Car Import Terms Explained (FOB, CIF, LC)", faq: "Car Import FAQ: Japan to Sri Lanka", about: "About Us | Car Importers in Sri Lanka", contact: "Contact Us | Car Import Showroom in Malabe", login: "Sign in", register: "Create account",
     account: "My account", admin: "Admin", authaction: "Your account" };
   var ACCOUNT_TABS = { "live-auction-request": "auction", "profile-settings": "profile", "my-inquiries": "inquiries" };
 
@@ -433,6 +433,19 @@
       h("div", { className: "ad-wrap ad-pagebody ad-narrow" }, h(A.Glossary, null)));
   }
 
+  // Questions people ask before importing (the same text the server sends to Google, with FAQ markup).
+  function Faq(p) {
+    var items = (window.DA_CONTENT && window.DA_CONTENT.FAQ) || [];
+    return h(Frag, null, h(PageHead, { crumb: "FAQ", kicker: "FAQ", title: "Importing a car to Sri Lanka: your questions", lead: "Timelines, duty, deposits, auction sheets and payment, answered in plain English." }),
+      h("div", { className: "ad-wrap ad-pagebody ad-narrow" },
+        h("div", { className: "ad-faqlist" }, items.map(function (x, i) {
+          return h("details", { key: i, className: "ad-faqitem", open: i === 0 }, h("summary", null, h("h2", { className: "ad-faqitem__q" }, x.q)), h("p", null, x.a));
+        })),
+        h(CTA, { title: "Still have a question?", text: "Call or WhatsApp us and we will answer within working hours." },
+          h(A.Button, { variant: "accent", icon: "gavel", onClick: function () { p.nav("request"); } }, "Request a bid"),
+          h(A.Button, { variant: "secondary", iconRight: "arrow-right", onClick: function () { p.nav("duty"); } }, "Duty calculator"))));
+  }
+
   function About(p) {
     var ICONS = ["shield", "tag", "pin", "clock"];
     var pts = A.list("aboutValues", A.defaults.aboutValues).map(function (x, i) { return [ICONS[i % ICONS.length], x.title, x.text]; });
@@ -714,6 +727,7 @@
     else if (pg === "duty") body = h(Duty, common);
     else if (pg === "sheet") body = h(Sheet, common);
     else if (pg === "vocab") body = h(Vocab, common);
+    else if (pg === "faq") body = h(Faq, common);
     else if (pg === "about") body = h(About, common);
     else if (pg === "contact") body = h(Contact, common);
     else if ((pg === "login" || pg === "register") && !fb) body = h(AccountsOff, common);

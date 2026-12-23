@@ -38,3 +38,22 @@ test('a bad verification code is not printed', () => {
   const { html } = seo.render(req('/'), { ...catalog, overrides: { googleVerify: '"><script>x' } });
   assert.doesNotMatch(html, /google-site-verification/);
 });
+
+test('FAQ page: questions in the page text and FAQPage markup', () => {
+  const { html } = seo.render(req('/faq'), catalog);
+  assert.match(appText(html), /<h2>How long does it take to import a car from Japan\?<\/h2>/);
+  const faq = lds(html).find((x) => x['@type'] === 'FAQPage');
+  assert.ok(faq && faq.mainEntity.length >= 10);
+});
+
+test('how-to-buy has HowTo markup; robots welcomes AI crawlers; llms.txt lists pages and FAQ', () => {
+  assert.ok(lds(seo.render(req('/how-to-buy'), catalog).html).some((x) => x['@type'] === 'HowTo'));
+  const r = seo.robots(req('/'));
+  assert.match(r, /User-agent: GPTBot\nAllow: \//);
+  assert.match(r, /User-agent: OAI-SearchBot/);
+  const l = seo.llms(req('/'), catalog);
+  assert.match(l, /^# Direct Auto/);
+  assert.match(l, /https:\/\/example\.lk\/duty-calculator/);
+  assert.match(l, /How long does it take/);
+  assert.match(l, /2025 Toyota Yaris X/);
+});
