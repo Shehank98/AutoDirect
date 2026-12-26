@@ -321,6 +321,9 @@
     var c = useState(null), cfg = c[0], setCfg = c[1];
     var x = useState(null), fx = x[0], setFx = x[1];
     var s = useState({ price: "", currency: "JPY", rate: "", ownRate: false, type: "hybrid", size: "", age: "1" }), f = s[0], setF = s[1];
+    // Results appear only after "Calculate" is pressed, for exactly the details entered at that moment.
+    var rn = useState(null), ranKey = rn[0], setRanKey = rn[1];
+    var tr = useState(false), tried = tr[0], setTried = tr[1];
     useEffect(function () {
       var alive = true;
       api.get("/api/duty-config").then(function (v) { if (alive) setCfg(v); }, function () { if (alive && DC) setCfg(DC.clean({})); });
@@ -348,8 +351,16 @@
     var rate = f.currency === "LKR" ? 1 : f.ownRate && f.rate !== "" ? f.rate : today;
     var res = DC.calc(cfg, { price: f.price, currency: f.currency, rate: rate, basis: "CIF", type: type.id, size: f.size, age: ageMatters ? f.age : 1, extras: false });
     function money(n) { return "Rs " + Math.round(n).toLocaleString("en-US"); }
-    var started = String(f.price).trim() !== "" && String(f.size).trim() !== "";
-    var ready = started && res.ok;
+    var inputKey = JSON.stringify([f.price, f.currency, String(rate), type.id, f.size, ageMatters ? f.age : 1]);
+    var ready = ranKey !== null && ranKey === inputKey && res.ok;   // changing any detail clears the result until Calculate is pressed again
+    function calculate(e) {
+      if (e) e.preventDefault();
+      setTried(true);
+      if (!res.ok) return;
+      setRanKey(inputKey);
+      // On phones the result is below the form: bring it into view.
+      setTimeout(function () { var el = document.querySelector(".ad-duty__res"); if (el && el.getBoundingClientRect().top > window.innerHeight * 0.6) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 50);
+    }
     var asOf = cfg.asOf ? new Date(cfg.asOf + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
     // e.g. "Hi Direct Auto, I used the duty calculator: e-SMART / e-POWER hybrid, 78 kW, CIF 2,082,968 JPY. Can you confirm the customs duty estimate?"
     var sizeText = String(f.size).trim() ? Number(String(f.size).replace(/,/g, "")).toLocaleString("en-US") + " " + type.unit : "";
@@ -361,7 +372,7 @@
       h(PageHead, { bare: true, crumb: "Duty calculator", title: "Duty calculator" }),
       h("div", { className: "ad-wrap ad-pagebody" },
         h("div", { className: "ad-duty" },
-          h("form", { className: "ad-card ad-duty__form", onSubmit: function (e) { e.preventDefault(); }, "aria-label": "Car details" },
+          h("form", { className: "ad-card ad-duty__form", onSubmit: calculate, noValidate: true, "aria-label": "Car details" },
             h("h2", { className: "ad-h3" }, "Your car"),
             h(A.SelectField, { label: "Fuel type", value: type.id, onChange: set("type"), options: cfg.types.map(function (t) { return { value: t.id, label: t.label }; }) }),
             h("div", { className: "ad-duty__cif" },
@@ -377,7 +388,8 @@
             h("div", { className: ageMatters ? "ad-fgrid" : "" },
               h(A.TextField, { label: type.unit === "kW" ? "Motor power (kW)" : "Engine capacity (cc)", inputMode: "numeric", value: f.size, onChange: set("size"), placeholder: type.unit === "kW" ? "80" : "1496" }),
               ageMatters ? h(A.SelectField, { label: "Age when shipped", value: String(f.age), onChange: set("age"), options: DC.AGES.map(function (a, i) { return { value: String(i), label: a.label }; }) }) : null),
-            started && !res.ok ? h("p", { className: "ad-field__error", role: "alert" }, res.error) : null),
+            tried && !res.ok ? h("p", { className: "ad-field__error", role: "alert" }, res.error) : null,
+            h(A.Button, { type: "submit", variant: "accent", size: "l", block: true }, ready ? "Calculated" : "Calculate")),
           h("div", { className: "ad-duty__res", "aria-live": "polite" },
             h("div", { className: "ad-duty__cards" },
               h("div", { className: "ad-card ad-duty__card is-total" }, h("span", { className: "ad-small ad-muted" }, "Total Landed Cost"), h("b", null, ready ? money(res.total) : "Rs -")),
